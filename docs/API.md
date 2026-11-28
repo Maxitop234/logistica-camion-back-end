@@ -39,6 +39,7 @@ Todo error responde `{"message": "…"}` en español y apto para mostrar al usua
 | GET/POST/GET/PUT/DELETE | `/sectores[/{sector}]` | administrador | ✅ | BE-03 | FE-05 |
 | GET/POST/GET/PUT/DELETE | `/puntos[/{punto}]` | administrador | ✅ | BE-03 | ✅ (`sector` por nombre; FE-05 debe pasar a `sector_id`) |
 | POST | `/puntos/{punto}/reactivar`, `/simular-lectura` | administrador | ✅ (`simular-lectura` solo con `APP_DEMO_MODE=true`; `403` si no) | — | ✅ |
+| POST | `/puntos/masivo` | administrador | ✅ | BE-03 | ✅ |
 | GET | `/chofer/puntos` | chofer | ✅ | — | ✅ |
 | POST | `/notificaciones/puntos/{solicitud}/aprobar` | administrador | ✅ (`sector_id` opcional) | — | ✅ |
 | POST | `/iot/vinculacion/anunciar`, `/iot/vinculacion/estado` | sensor (código de etiqueta) | ✅ | BE-05 | firmware IOT-01 |
@@ -495,3 +496,11 @@ KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin regis
 Un punto está en ruta si tiene una parada no recolectada en una ruta planificada o en curso. `GET /puntos` y `GET /puntos/{id}` incluyen `en_ruta` (`ruta_id`, `estado`, `fecha_programada`, `chofer_id`, `chofer`, `camion_id`, `patente`) o `null`.
 
 Mientras está en ruta, editar, ajustar el nivel (incluida la lectura simulada), desactivar y mover o quitar su sensor responden `409` con «En la ruta #N de (chofer)…». Las lecturas de sensores siguen actualizando el nivel. `GET /chofer/puntos` no entrega los puntos que están en la ruta de otro chofer.
+
+## Acciones masivas sobre puntos
+
+`POST /puntos/masivo` (administrador): `{ "accion", "punto_ids": [..], "sector_id"?, "tipo_punto"?, "desactivar_con_historial"?, "simular"? }`. `accion`: `desactivar`, `reactivar`, `eliminar`, `cambiar_sector` (exige `sector_id` activo) o `cambiar_tipo` (exige `tipo_punto`). Todo ocurre en una transacción y cada cambio queda en la auditoría con `masivo: true`.
+
+Responde `{data: {accion, simulado, aplicados: [ids], desactivados: [ids], omitidos: [{id, nombre, activo, codigo, motivo}]}}`. `codigo`: `en_ruta` (ruta planificada o en curso: excluido de cualquier acción), `con_historial` o `sin_cambios`. Con `simular: true` no modifica nada y sirve para la confirmación.
+
+`eliminar` borra de verdad solo los puntos sin historial: nunca en una ruta (y por tanto sin recolecciones ni desvíos), sin lecturas, sin solicitud asociada y sin sensor vinculado. Con `desactivar_con_historial: true` desactiva los que no se pueden borrar (van en `desactivados`).

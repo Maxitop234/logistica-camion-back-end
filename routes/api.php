@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AccionMasivaPuntosController;
 use App\Http\Controllers\Api\V1\AdministradorController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CamionController;
@@ -133,6 +134,7 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::apiResource('sectores', SectorController::class)->parameters(['sectores' => 'sector']);
+        Route::post('puntos/masivo', AccionMasivaPuntosController::class)->middleware('throttle:60,1');
         Route::apiResource('puntos', PuntoController::class)->parameters(['puntos' => 'punto']);
         Route::post('puntos/{punto}/reactivar', [PuntoController::class, 'reactivar']);
         Route::post('puntos/{punto}/simular-lectura', [PuntoController::class, 'simularLecturaIot'])->middleware('demo');
