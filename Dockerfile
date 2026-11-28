@@ -26,4 +26,6 @@ ENV PORT=10000 \
 EXPOSE 10000
 
 # La configuración y las rutas se cachean al arrancar, ya con las variables del entorno.
-CMD ["sh", "-c", "php artisan config:cache && php artisan route:cache && exec php artisan serve --host=0.0.0.0 --port=${PORT}"]
+# Con MIGRAR_AL_ARRANCAR=true (p. ej. Render gratis, sin pre-deploy) aplica las migraciones
+# antes de atender; si fallan, el contenedor no arranca. Sin la variable no migra.
+CMD ["sh", "-c", "php artisan config:cache && php artisan route:cache && if [ \"$MIGRAR_AL_ARRANCAR\" = true ]; then php artisan migrate --force; fi && exec php artisan serve --host=0.0.0.0 --port=${PORT}"]
