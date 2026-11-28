@@ -16,7 +16,10 @@ use App\Services\Desvios\DetectorDeDesvios;
 use App\Services\GpsTelemetryService;
 use App\Services\Iot\SimuladorDeSensores;
 use App\Services\OsmRouteOptimizerService;
+use App\Services\Rutas\ActivadorDeRutaPendiente;
+use App\Services\Rutas\AplicadorDeOrden;
 use App\Services\Rutas\CreadorDeRutas;
+use App\Services\Rutas\Extremo;
 use App\Services\Rutas\RutaNoDisponible;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -69,7 +72,8 @@ class RutaController extends Controller
     }
 
     /**
-     * Genera y persiste una ruta optimizada con OSRM (respaldo local si falla)
+     * Genera y persiste una ruta (pendiente de ubicación si debe salir desde el
+     * GPS del chofer y no hay una posición reciente) optimizada con OSRM (respaldo local si falla)
      * incluyendo solo puntos activos en estado `alto` o `lleno`.
      */
     public function generar(GenerarRutaRequest $request, CreadorDeRutas $creador): JsonResponse
@@ -92,14 +96,16 @@ class RutaController extends Controller
                 ], 422);
             }
 
-            $origen = isset($datos['origen']['latitud'], $datos['origen']['longitud'])
-                ? ['latitud' => (float) $datos['origen']['latitud'], 'longitud' => (float) $datos['origen']['longitud']]
-                : null;
             [$ruta] = $creador->crear(
-                [['chofer' => $chofer, 'camion' => $camion, 'puntos' => $listos]],
+                [[
+                    'chofer' => $chofer,
+                    'camion' => $camion,
+                    'puntos' => $listos,
+                    'origen' => $datos['origen'] ?? null,
+                    'destino' => $datos['destino'] ?? null,
+                ]],
                 $datos['fecha_programada'],
                 $request->user(),
-                $origen,
             );
         } catch (RutaNoDisponible $e) {
             return response()->json(['message' => $e->getMessage()], $e->estado);
@@ -111,7 +117,40 @@ class RutaController extends Controller
     }
 
     /**
-     * Cancela una ruta planificada o en curso (administrador). Las paradas ya recolectadas se
+     * Rutas pendientes que el GPS del chofer generó en las últimas 24 h (aviso
+     * para el administrador).
+     */
+    public function avisos(): AnonymousResourceCollection
+    {
+        return RutaResource::collection(
+            Ruta::with(['camion', 'chofer'])
+                ->where('activada_en', '>=', now()->subDay())
+                ->orderByDesc('activada_en')
+                ->limit(20)
+                ->get(),
+        );
+    }
+
+    /**
+     * Fija a mano el origen de una ruta pendiente de ubicación y la calcula.
+     */
+    public function elegirOrigen(Request $request, Ruta $ruta, ActivadorDeRutaPendiente $activador): RutaResource|JsonResponse
+    {
+        $datos = $request->validate([
+            'latitud' => ['required', 'numeric', 'between:-90,90'],
+            'longitud' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        $origen = Extremo::manual((float) $datos['latitud'], (float) $datos['longitud']);
+        if ($ruta->estado !== Ruta::ESTADO_PENDIENTE_UBICACION || ! $activador->activar($ruta, $origen, $request->user())) {
+            return response()->json(['message' => 'La ruta ya no está pendiente de ubicación.'], 409);
+        }
+
+        return new RutaResource($ruta->fresh()->load(self::RELACIONES));
+    }
+
+    /**
+     * Cancela una ruta pendiente, planificada o en curso (administrador). Las paradas ya recolectadas se
      * conservan; las pendientes quedan libres para futuras rutas y el camión vuelve a disponible.
      */
     public function cancelar(Request $request, Ruta $ruta): RutaResource|JsonResponse
@@ -126,7 +165,7 @@ class RutaController extends Controller
         $cancelada = DB::transaction(function () use ($ruta, $datos, $request): bool {
             $bloqueada = Ruta::whereKey($ruta->id)->lockForUpdate()->first();
             if (! $bloqueada instanceof Ruta
-                || ! in_array($bloqueada->estado, [Ruta::ESTADO_PLANIFICADA, Ruta::ESTADO_EN_CURSO], true)) {
+                || ! in_array($bloqueada->estado, Ruta::ESTADOS_ACTIVOS, true)) {
                 return false;
             }
 
@@ -159,7 +198,7 @@ class RutaController extends Controller
 
         if (! $cancelada) {
             return response()->json([
-                'message' => 'Solo se pueden cancelar rutas planificadas o en curso.',
+                'message' => 'Solo se pueden cancelar rutas pendientes, planificadas o en curso.',
             ], 409);
         }
 
@@ -167,7 +206,7 @@ class RutaController extends Controller
     }
 
     /**
-     * Devuelve la ruta activa (`en_curso` o `planificada`) del chofer autenticado, o `data: null`.
+     * Devuelve la ruta activa (`en_curso`, `planificada` o `pendiente_ubicacion`) del chofer autenticado, o `data: null`.
      */
     public function rutaActiva(Request $request): JsonResponse|RutaResource
     {
@@ -178,7 +217,7 @@ class RutaController extends Controller
 
         $ruta = Ruta::with(self::RELACIONES)
             ->where('chofer_id', $chofer->id)
-            ->whereIn('estado', [Ruta::ESTADO_EN_CURSO, Ruta::ESTADO_PLANIFICADA])
+            ->whereIn('estado', Ruta::ESTADOS_ACTIVOS)
             ->orderByRaw('CASE WHEN estado = ? THEN 0 ELSE 1 END', [Ruta::ESTADO_EN_CURSO])
             ->orderByDesc('fecha_programada')
             ->orderByDesc('id')
@@ -208,9 +247,10 @@ class RutaController extends Controller
     /**
      * Inicia una ruta planificada del chofer autenticado. El orden de visita se
      * decide en este momento: primero la parada más cercana al chofer y luego por
-     * cercanía (ver `OsmRouteOptimizerService::ordenarPorCercania`). La posición
-     * es la que envía la app al iniciar o, si no la envía, la última posición GPS
-     * válida del chofer y, en último caso, la planta.
+     * cercanía (ver `OsmRouteOptimizerService::ordenarPorCercania`), terminando
+     * en el destino de la ruta. Un origen elegido a mano por el administrador se
+     * respeta; si no, se usa la posición que envía la app al iniciar, la última
+     * posición GPS reciente, el origen guardado y, en último caso, la planta.
      */
     public function iniciar(
         Request $request,
@@ -228,6 +268,10 @@ class RutaController extends Controller
             'longitud' => ['nullable', 'required_with:latitud', 'numeric', 'between:-180,180'],
         ]);
 
+        if ($ruta->estado === Ruta::ESTADO_PENDIENTE_UBICACION) {
+            return response()->json(['message' => 'Activa tu GPS para generar tu ruta antes de iniciarla.'], 422);
+        }
+
         if ($ruta->estado !== Ruta::ESTADO_PLANIFICADA) {
             return response()->json(['message' => 'Solo se pueden iniciar rutas en estado planificada.'], 422);
         }
@@ -236,43 +280,42 @@ class RutaController extends Controller
             return response()->json(['message' => 'El camión de esta ruta no está disponible. Avisa al administrador.'], 422);
         }
 
-        if (isset($datos['latitud'], $datos['longitud'])) {
-            [$origenLat, $origenLng] = [(float) $datos['latitud'], (float) $datos['longitud']];
-            $origen = 'posicion_al_iniciar';
+        $guardado = isset($ruta->origen_latitud, $ruta->origen_longitud);
+        $usado = null;
+        if ($guardado && $ruta->origen_tipo === Extremo::MANUAL) {
+            [$origenLat, $origenLng, $origen] = [$ruta->origen_latitud, $ruta->origen_longitud, 'origen_manual'];
+        } elseif (isset($datos['latitud'], $datos['longitud'])) {
+            $usado = Extremo::gps((float) $datos['latitud'], (float) $datos['longitud']);
+            [$origenLat, $origenLng, $origen] = [$usado->latitud, $usado->longitud, 'posicion_al_iniciar'];
+        } elseif (($reciente = $gpsService->posicionReciente($chofer)) !== null) {
+            $usado = Extremo::gps($reciente->latitud, $reciente->longitud);
+            [$origenLat, $origenLng, $origen] = [$usado->latitud, $usado->longitud, 'ultima_posicion_gps'];
+        } elseif ($guardado) {
+            [$origenLat, $origenLng, $origen] = [$ruta->origen_latitud, $ruta->origen_longitud, 'origen_de_la_ruta'];
         } else {
-            [$origenLat, $origenLng] = $gpsService->origenParaChofer($chofer);
-            $origen = [$origenLat, $origenLng] === [OsmRouteOptimizerService::PLANTA_LAT, OsmRouteOptimizerService::PLANTA_LNG]
-                ? 'planta'
-                : 'ultima_posicion_gps';
+            $usado = Extremo::planta();
+            [$origenLat, $origenLng, $origen] = [$usado->latitud, $usado->longitud, 'planta'];
         }
+        $destino = $ruta->destino();
 
         // Fuera de la transacción: OSRM puede tardar y no debe retener bloqueos.
-        $paradas = $ruta->paradas()->with('punto')->get()->keyBy('punto_id');
+        $paradas = $ruta->paradas()->with('punto')->get();
         $ordenamiento = $optimizer->ordenarPorCercania(
             $paradas->map(fn (RutaPunto $p): Punto => $p->punto)->values(),
             $origenLat,
             $origenLng,
             now(),
+            $destino->latitud,
+            $destino->longitud,
         );
 
-        $iniciada = DB::transaction(function () use ($ruta, $request, $paradas, $ordenamiento, $origen): bool {
+        $iniciada = DB::transaction(function () use ($ruta, $request, $ordenamiento, $origen, $usado, $destino): bool {
             $bloqueada = Ruta::whereKey($ruta->id)->lockForUpdate()->first();
             if (! $bloqueada instanceof Ruta || $bloqueada->estado !== Ruta::ESTADO_PLANIFICADA) {
                 return false;
             }
 
-            // Dos pasadas: la restricción única (ruta_id, orden_parada) no permite intercambiar órdenes en una.
-            // La segunda va por consulta y no por el modelo, que no sabe del cambio de signo y omitiría
-            // las paradas que conservan su número.
-            $bloqueada->paradas()->update(['orden_parada' => DB::raw('-orden_parada')]);
-            foreach ($ordenamiento['paradas'] as $nueva) {
-                RutaPunto::whereKey($paradas[$nueva['punto']->id]->id)->update([
-                    'orden_parada' => $nueva['orden'],
-                    'distancia_tramo_km' => $nueva['distancia_tramo_km'],
-                    'duracion_tramo_min' => $nueva['duracion_tramo_min'],
-                    'hora_estimada_llegada' => $nueva['hora_estimada_llegada'],
-                ]);
-            }
+            AplicadorDeOrden::aplicar($bloqueada, $ordenamiento['paradas']);
 
             $bloqueada->update([
                 'estado' => Ruta::ESTADO_EN_CURSO,
@@ -280,6 +323,8 @@ class RutaController extends Controller
                 'distancia_estimada_km' => $ordenamiento['distancia_km'],
                 'duracion_estimada_min' => $ordenamiento['duracion_min'],
                 'encoded_polyline' => $ordenamiento['encoded_polyline'],
+                ...$usado?->columnas('origen') ?? [],
+                ...$destino->columnas('destino'),
             ]);
 
             $bloqueada->camion()->update(['estado_operativo' => 'en_ruta']);

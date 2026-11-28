@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Rutas\Extremo;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,15 @@ use Illuminate\Support\Carbon;
  * @property string $distancia_real_km
  * @property int $duracion_estimada_min
  * @property string|null $encoded_polyline
+ * @property string|null $origen_tipo
+ * @property float|null $origen_latitud
+ * @property float|null $origen_longitud
+ * @property string|null $origen_nombre
+ * @property string|null $destino_tipo
+ * @property float|null $destino_latitud
+ * @property float|null $destino_longitud
+ * @property string|null $destino_nombre
+ * @property Carbon|null $activada_en
  * @property Carbon|null $hora_inicio_real
  * @property Carbon|null $hora_termino_real
  * @property string|null $motivo_cancelacion
@@ -45,6 +55,15 @@ use Illuminate\Support\Carbon;
     'distancia_real_km',
     'duracion_estimada_min',
     'encoded_polyline',
+    'origen_tipo',
+    'origen_latitud',
+    'origen_longitud',
+    'origen_nombre',
+    'destino_tipo',
+    'destino_latitud',
+    'destino_longitud',
+    'destino_nombre',
+    'activada_en',
     'hora_inicio_real',
     'hora_termino_real',
     'motivo_cancelacion',
@@ -53,6 +72,9 @@ use Illuminate\Support\Carbon;
 ])]
 class Ruta extends Model
 {
+    /** Sin posición del chofer: puntos reservados, orden y kilómetros sin calcular. */
+    public const ESTADO_PENDIENTE_UBICACION = 'pendiente_ubicacion';
+
     public const ESTADO_PLANIFICADA = 'planificada';
 
     public const ESTADO_EN_CURSO = 'en_curso';
@@ -66,7 +88,7 @@ class Ruta extends Model
      *
      * @var array<int, string>
      */
-    public const ESTADOS_ACTIVOS = [self::ESTADO_PLANIFICADA, self::ESTADO_EN_CURSO];
+    public const ESTADOS_ACTIVOS = [self::ESTADO_PENDIENTE_UBICACION, self::ESTADO_PLANIFICADA, self::ESTADO_EN_CURSO];
 
     /**
      * @return array<string, string>
@@ -83,7 +105,22 @@ class Ruta extends Model
             'hora_inicio_real' => 'datetime',
             'hora_termino_real' => 'datetime',
             'cancelada_en' => 'datetime',
+            'origen_latitud' => 'float',
+            'origen_longitud' => 'float',
+            'destino_latitud' => 'float',
+            'destino_longitud' => 'float',
+            'activada_en' => 'datetime',
         ];
+    }
+
+    /** Donde termina el recorrido; las rutas sin destino guardado terminan en la planta. */
+    public function destino(): Extremo
+    {
+        return Extremo::destino([
+            'tipo' => $this->destino_tipo,
+            'latitud' => $this->destino_latitud,
+            'longitud' => $this->destino_longitud,
+        ]);
     }
 
     /**

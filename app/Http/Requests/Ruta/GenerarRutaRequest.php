@@ -29,9 +29,7 @@ class GenerarRutaRequest extends FormRequest
             'camion_id' => ['required', 'integer', 'exists:camiones,id'],
             'chofer_id' => ['required', 'integer', 'exists:choferes,id'],
             'fecha_programada' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.DiaDeNegocio::hoy()->format('Y-m-d')],
-            'origen' => ['sometimes', 'array'],
-            'origen.latitud' => ['required_with:origen', 'numeric', 'between:-90,90'],
-            'origen.longitud' => ['required_with:origen', 'numeric', 'between:-180,180'],
+            ...ReglasDeExtremos::reglas(),
         ];
     }
 }

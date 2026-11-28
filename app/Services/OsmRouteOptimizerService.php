@@ -38,7 +38,7 @@ class OsmRouteOptimizerService
     private const FACTOR_CALLES_LOCAL = 1.25;
 
     /**
-     * Optimiza el orden de visita desde la planta (y regreso a planta) usando
+     * Optimiza el orden de visita entre un origen y un destino fijos usando
      * OSRM sobre grafo real de OpenStreetMap (sentido de calles, distancia y ETA),
      * con respaldo local automático si OSRM no responde o excede el timeout.
      *
@@ -50,6 +50,8 @@ class OsmRouteOptimizerService
         float $origenLat = self::PLANTA_LAT,
         float $origenLng = self::PLANTA_LNG,
         ?CarbonInterface $horaSalida = null,
+        float $destinoLat = self::PLANTA_LAT,
+        float $destinoLng = self::PLANTA_LNG,
     ): array {
         $salida = ($horaSalida ?? now())->copy();
         $lista = $puntos->values();
@@ -58,13 +60,13 @@ class OsmRouteOptimizerService
             return self::sinParadas();
         }
 
-        return $this->intentarOsrm($lista, $origenLat, $origenLng, $salida)
+        return $this->intentarOsrm($lista, $origenLat, $origenLng, $salida, $destinoLat, $destinoLng)
             ?? $this->trazadoLocal(
                 $this->vecinoMasCercano($lista, $origenLat, $origenLng),
                 $origenLat,
                 $origenLng,
-                $origenLat,
-                $origenLng,
+                $destinoLat,
+                $destinoLng,
                 $salida,
             );
     }
@@ -72,7 +74,7 @@ class OsmRouteOptimizerService
     /**
      * Orden de visita al iniciar la ruta: primero la parada más cercana a la
      * posición del chofer y, desde cada parada, la siguiente más cercana (vecino
-     * más cercano), con regreso a la planta al final. La cercanía es la distancia
+     * más cercano), terminando en el destino. La cercanía es la distancia
      * por calles de OSRM (`/table`) y el trazado sale de `/route`; si OSRM no
      * responde, se usa la distancia en línea recta y un trazado aproximado.
      *
@@ -84,6 +86,8 @@ class OsmRouteOptimizerService
         float $origenLat,
         float $origenLng,
         ?CarbonInterface $horaSalida = null,
+        float $destinoLat = self::PLANTA_LAT,
+        float $destinoLng = self::PLANTA_LNG,
     ): array {
         $salida = ($horaSalida ?? now())->copy();
         $lista = $puntos->values();
@@ -92,33 +96,33 @@ class OsmRouteOptimizerService
             return self::sinParadas();
         }
 
-        $distancias = $this->distanciasOsrm($lista, $origenLat, $origenLng);
+        $distancias = $this->distanciasOsrm($lista, $origenLat, $origenLng, $destinoLat, $destinoLng);
         $secuencia = $this->vecinoMasCercano($lista, $origenLat, $origenLng, $distancias);
 
         // Si OSRM no entregó la matriz tampoco se le pide el trazado: el chofer no espera un segundo timeout.
-        $porCalles = $distancias === null ? null : $this->rutaOsrm($secuencia, $origenLat, $origenLng, $salida);
+        $porCalles = $distancias === null ? null : $this->rutaOsrm($secuencia, $origenLat, $origenLng, $salida, $destinoLat, $destinoLng);
         if ($porCalles !== null) {
-            $porCalles = $this->conOrdenMejorado($porCalles, $lista, $secuencia, $distancias, $origenLat, $origenLng, $salida);
+            $porCalles = $this->conOrdenMejorado($porCalles, $lista, $secuencia, $distancias, $origenLat, $origenLng, $salida, $destinoLat, $destinoLng);
         }
 
         return $porCalles ?? $this->trazadoLocal(
             $secuencia,
             $origenLat,
             $origenLng,
-            self::PLANTA_LAT,
-            self::PLANTA_LNG,
+            $destinoLat,
+            $destinoLng,
             $salida,
         );
     }
 
     /**
      * Mejora local del orden sobre la misma matriz (inicio en el chofer, fin en
-     * la planta). Se adopta solo si el trazado real por calles resulta más corto.
+     * el destino). Se adopta solo si el trazado real por calles resulta más corto.
      *
      * @param  Optimizacion  $actual
      * @param  Collection<int, Punto>  $lista
      * @param  array<int, Punto>  $secuencia
-     * @param  array<int, array<int, float|null>>  $distancias  origen en 0, puntos en 1..N, planta en N+1
+     * @param  array<int, array<int, float|null>>  $distancias  origen en 0, puntos en 1..N, destino en N+1
      * @return Optimizacion
      */
     private function conOrdenMejorado(
@@ -129,6 +133,8 @@ class OsmRouteOptimizerService
         float $origenLat,
         float $origenLng,
         CarbonInterface $salida,
+        float $destinoLat,
+        float $destinoLng,
     ): array {
         $indices = [];
         foreach ($lista->values() as $i => $punto) {
@@ -147,6 +153,8 @@ class OsmRouteOptimizerService
             $origenLat,
             $origenLng,
             $salida,
+            $destinoLat,
+            $destinoLng,
         );
 
         return $alternativa !== null && $alternativa['distancia_km'] < $actual['distancia_km'] ? $alternativa : $actual;
@@ -161,10 +169,13 @@ class OsmRouteOptimizerService
         float $origenLat,
         float $origenLng,
         CarbonInterface $salida,
+        float $destinoLat,
+        float $destinoLng,
     ): ?array {
-        $json = $this->consultarOsrm('trip', [[$origenLat, $origenLng], ...self::coordenadas($puntos)], [
+        $json = $this->consultarOsrm('trip', [[$origenLat, $origenLng], ...self::coordenadas($puntos), [$destinoLat, $destinoLng]], [
             'source' => 'first',
-            'roundtrip' => 'true',
+            'destination' => 'last',
+            'roundtrip' => 'false',
             'overview' => 'full',
             'geometries' => 'polyline',
             'steps' => 'false',
@@ -172,7 +183,7 @@ class OsmRouteOptimizerService
 
         $trips = $json['trips'] ?? null;
         $waypoints = $json['waypoints'] ?? null;
-        if (! is_array($trips) || $trips === [] || ! is_array($waypoints) || count($waypoints) !== $puntos->count() + 1) {
+        if (! is_array($trips) || $trips === [] || ! is_array($waypoints) || count($waypoints) !== $puntos->count() + 2) {
             return null;
         }
 
@@ -196,22 +207,22 @@ class OsmRouteOptimizerService
         // `/trip` solo decide el orden: no acepta `continue_straight` y su trazado da
         // media vuelta en las paradas. El trazado sale de `/route`, que sí lo respeta;
         // si esa segunda consulta falla se conserva el del viaje.
-        return $this->rutaOsrm($secuencia, $origenLat, $origenLng, $salida, $origenLat, $origenLng)
+        return $this->rutaOsrm($secuencia, $origenLat, $origenLng, $salida, $destinoLat, $destinoLng)
             ?? $this->resultadoOsrm($secuencia, $trips[0], $salida);
     }
 
     /**
      * Matriz de distancias por calle (metros) entre el origen (fila y columna 0),
-     * los puntos (1..N) y la planta (N+1). Una celda es null sin camino.
+     * los puntos (1..N) y el destino (N+1). Una celda es null sin camino.
      *
      * @param  Collection<int, Punto>  $puntos
      * @return array<int, array<int, float|null>>|null
      */
-    private function distanciasOsrm(Collection $puntos, float $origenLat, float $origenLng): ?array
+    private function distanciasOsrm(Collection $puntos, float $origenLat, float $origenLng, float $destinoLat, float $destinoLng): ?array
     {
         $json = $this->consultarOsrm(
             'table',
-            [[$origenLat, $origenLng], ...self::coordenadas($puntos), [self::PLANTA_LAT, self::PLANTA_LNG]],
+            [[$origenLat, $origenLng], ...self::coordenadas($puntos), [$destinoLat, $destinoLng]],
             ['annotations' => 'distance'],
         );
 
@@ -452,7 +463,7 @@ class OsmRouteOptimizerService
             $trazado[] = [$lat, $lng];
         }
 
-        // Tramo de regreso (a la planta).
+        // Tramo final hasta el destino.
         $regresoKm = round($this->haversineKm($actualLat, $actualLng, $destinoLat, $destinoLng) * self::FACTOR_CALLES_LOCAL, 2);
         $regresoMin = max(1, (int) round(($regresoKm / self::VELOCIDAD_URBANA_KMH) * 60));
         $distanciaTotal = round($distanciaTotal + $regresoKm, 2);

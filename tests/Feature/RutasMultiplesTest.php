@@ -28,7 +28,7 @@ function pareja(): array
     $chofer = Chofer::factory()->create();
     $camion = Camion::factory()->create(['chofer_actual_id' => $chofer->id]);
 
-    return ['chofer_id' => $chofer->id, 'camion_id' => $camion->id];
+    return ['chofer_id' => $chofer->id, 'camion_id' => $camion->id, 'origen' => ['tipo' => 'manual', 'latitud' => -38.7655, 'longitud' => -72.5865]];
 }
 
 /** Dos zonas separadas: cuatro puntos al norte y cuatro al sur. */

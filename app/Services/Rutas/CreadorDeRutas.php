@@ -48,7 +48,7 @@ class CreadorDeRutas
             throw new RutaNoDisponible('El chofer seleccionado ya tiene otro camión asignado.');
         }
 
-        // Una ruta planificada o en curso (de cualquier fecha) ocupa al chofer y al camión: el
+        // Una ruta pendiente, planificada o en curso (de cualquier fecha) ocupa al chofer y al camión: el
         // chofer solo ve una ruta activa a la vez.
         $rutaDelChofer = Ruta::where('chofer_id', $chofer->id)->whereIn('estado', Ruta::ESTADOS_ACTIVOS)->latest('id')->first();
         if ($rutaDelChofer instanceof Ruta) {
@@ -83,27 +83,48 @@ class CreadorDeRutas
     }
 
     /**
-     * Crea todas las rutas o ninguna.
+     * Origen pedido para el chofer: el punto del mapa o su posición GPS
+     * reciente. `null` si debe salir desde su GPS y aún no se conoce.
      *
-     * @param  list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>}>  $planes
-     * @param  array{latitud: float, longitud: float}|null  $origen  Solo para una ruta individual.
+     * @param  array<string, mixed>|null  $pedido
+     */
+    public function origenPara(Chofer $chofer, ?array $pedido): ?Extremo
+    {
+        if (isset($pedido['latitud'], $pedido['longitud']) && ($pedido['tipo'] ?? Extremo::MANUAL) === Extremo::MANUAL) {
+            return Extremo::manual((float) $pedido['latitud'], (float) $pedido['longitud']);
+        }
+        $reciente = $this->gps->posicionReciente($chofer);
+
+        return $reciente === null ? null : Extremo::gps($reciente->latitud, $reciente->longitud);
+    }
+
+    /**
+     * Crea todas las rutas o ninguna. Las que no tienen origen conocido quedan
+     * «pendientes de ubicación»: reservan sus puntos sin calcular el recorrido.
+     *
+     * @param  list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>, origen?: array<string, mixed>|null, destino?: array<string, mixed>|null}>  $planes
      * @return list<Ruta>
      *
      * @throws RutaNoDisponible
      */
-    public function crear(array $planes, string $fecha, ?User $admin, ?array $origen = null): array
+    public function crear(array $planes, string $fecha, ?User $admin): array
     {
         foreach ($planes as $plan) {
             $this->validarPareja($plan['chofer'], $plan['camion']);
         }
 
         // OSRM se consulta fuera de la transacción: no debe retener bloqueos.
-        $optimizaciones = [];
+        $recorridos = [];
         foreach ($planes as $i => $plan) {
-            [$latitud, $longitud] = $origen !== null
-                ? [$origen['latitud'], $origen['longitud']]
-                : $this->gps->origenParaChofer($plan['chofer']);
-            $optimizaciones[$i] = $this->optimizador->optimizar($plan['puntos'], $latitud, $longitud, now());
+            $origen = $this->origenPara($plan['chofer'], $plan['origen'] ?? null);
+            $destino = Extremo::destino($plan['destino'] ?? null);
+            $recorridos[$i] = [
+                'origen' => $origen,
+                'destino' => $destino,
+                'calculo' => $origen === null ? null : $this->optimizador->optimizar(
+                    $plan['puntos'], $origen->latitud, $origen->longitud, now(), $destino->latitud, $destino->longitud,
+                ),
+            ];
         }
 
         $activos = Punto::where('activo', true)->count();
@@ -112,7 +133,7 @@ class CreadorDeRutas
         $adminId = $admin !== null ? Administrador::where('user_id', $admin->id)->value('id') : null;
 
         try {
-            return DB::transaction(function () use ($planes, $optimizaciones, $fecha, $admin, $adminId, $excluidos, $incluidos): array {
+            return DB::transaction(function () use ($planes, $recorridos, $fecha, $admin, $adminId, $excluidos, $incluidos): array {
                 $puntoIds = collect($planes)->flatMap(fn (array $p) => $p['puntos']->pluck('id'))->sort()->values();
 
                 // Bloqueo en orden fijo (camiones, choferes, puntos) y reglas verificadas de nuevo.
@@ -138,7 +159,7 @@ class CreadorDeRutas
                 $rutas = [];
                 $reparto = count($planes);
                 foreach ($planes as $i => $plan) {
-                    $optimizacion = $optimizaciones[$i];
+                    ['origen' => $origen, 'destino' => $destino, 'calculo' => $calculo] = $recorridos[$i];
                     // Los puntos excluidos se reparten para que el ahorro no se cuente varias veces.
                     $excluidosDeEsta = intdiv($excluidos, $reparto) + ($i < $excluidos % $reparto ? 1 : 0);
                     $cantidad = $plan['puntos']->count();
@@ -148,24 +169,30 @@ class CreadorDeRutas
                         'chofer_id' => $plan['chofer']->id,
                         'creado_por_admin_id' => $adminId,
                         'fecha_programada' => $fecha,
-                        'estado' => Ruta::ESTADO_PLANIFICADA,
+                        'estado' => $calculo === null ? Ruta::ESTADO_PENDIENTE_UBICACION : Ruta::ESTADO_PLANIFICADA,
                         'total_puntos_evaluados' => $cantidad + $excluidosDeEsta,
                         'puntos_incluidos_count' => $cantidad,
                         'puntos_excluidos_count' => $excluidosDeEsta,
-                        'distancia_estimada_km' => $optimizacion['distancia_km'],
-                        'duracion_estimada_min' => $optimizacion['duracion_min'],
-                        'encoded_polyline' => $optimizacion['encoded_polyline'],
+                        'distancia_estimada_km' => $calculo['distancia_km'] ?? 0,
+                        'duracion_estimada_min' => $calculo['duracion_min'] ?? 0,
+                        'encoded_polyline' => $calculo['encoded_polyline'] ?? null,
+                        ...$origen?->columnas('origen') ?? ['origen_tipo' => Extremo::GPS, 'origen_nombre' => Extremo::NOMBRE_GPS],
+                        ...$destino->columnas('destino'),
                     ]);
 
-                    foreach ($optimizacion['paradas'] as $parada) {
+                    // Sin origen el orden es provisional y no hay tramos todavía.
+                    $paradas = $calculo['paradas'] ?? $plan['puntos']->values()
+                        ->map(static fn (Punto $p, int $n): array => ['punto' => $p, 'orden' => $n + 1])
+                        ->all();
+                    foreach ($paradas as $parada) {
                         $ruta->paradas()->create([
                             'punto_id' => $parada['punto']->id,
                             'orden_parada' => $parada['orden'],
                             'estado_llenado_inicial' => $parada['punto']->estado_llenado,
                             'estado_parada' => RutaPunto::ESTADO_PENDIENTE,
-                            'distancia_tramo_km' => $parada['distancia_tramo_km'],
-                            'duracion_tramo_min' => $parada['duracion_tramo_min'],
-                            'hora_estimada_llegada' => $parada['hora_estimada_llegada'],
+                            'distancia_tramo_km' => $parada['distancia_tramo_km'] ?? null,
+                            'duracion_tramo_min' => $parada['duracion_tramo_min'] ?? null,
+                            'hora_estimada_llegada' => $parada['hora_estimada_llegada'] ?? null,
                         ]);
                     }
 
@@ -177,7 +204,7 @@ class CreadorDeRutas
                         'puntos_excluidos' => $excluidosDeEsta,
                         'rutas_en_la_misma_generacion' => $reparto,
                         'puntos_totales' => $incluidos,
-                        'fuente_ruteo' => $optimizacion['fuente'],
+                        'fuente_ruteo' => $calculo['fuente'] ?? 'pendiente',
                     ]);
 
                     $rutas[] = $ruta;
@@ -192,6 +219,10 @@ class CreadorDeRutas
 
     private function estadoLegible(Ruta $ruta): string
     {
-        return $ruta->estado === Ruta::ESTADO_EN_CURSO ? 'en curso' : 'planificada';
+        return match ($ruta->estado) {
+            Ruta::ESTADO_EN_CURSO => 'en curso',
+            Ruta::ESTADO_PENDIENTE_UBICACION => 'pendiente de ubicación',
+            default => 'planificada',
+        };
     }
 }

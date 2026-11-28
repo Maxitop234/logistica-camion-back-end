@@ -48,6 +48,8 @@ class NotificacionChofer extends Model
 
     public const TIPO_PUNTO_RECHAZADO = 'punto_rechazado';
 
+    public const TIPO_RUTA_GENERADA = 'ruta_generada';
+
     /**
      * Registra una notificación persistida para el chofer indicado.
      */

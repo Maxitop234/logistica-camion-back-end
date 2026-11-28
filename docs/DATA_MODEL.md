@@ -148,7 +148,7 @@ Los 12 sectores reales (planilla de georreferenciación, cierre de mayo de 2026)
 ## 5. Tablas pendientes ⏳
 
 ### `rutas` (BE-10)
-`id`, `camion_id` (FK restrict), `chofer_id` (FK restrict), `creada_por_user_id` (FK null), `fecha_programada` (date), `estado` (`planificada`, `en_curso`, `completada`, `cancelada`), `modo_calculo` (`osrm`, `proximidad`), `total_puntos_evaluados`, `puntos_incluidos_count`, `puntos_excluidos_count` (smallint), `distancia_estimada_km` (decimal 6,2), `duracion_estimada_min` (smallint), `encoded_polyline` (text), `hora_inicio_real`, `hora_termino_real` (timestampTz null), `motivo_cancelacion` (text null), `cancelada_en` (timestampTz null), `cancelada_por_admin_id` (FK null → `administradores`), timestamps.
+`id`, `camion_id` (FK restrict), `chofer_id` (FK restrict), `creada_por_user_id` (FK null), `fecha_programada` (date), `estado` (`pendiente_ubicacion`, `planificada`, `en_curso`, `completada`, `cancelada`), `modo_calculo` (`osrm`, `proximidad`), `total_puntos_evaluados`, `puntos_incluidos_count`, `puntos_excluidos_count` (smallint), `distancia_estimada_km` (decimal 6,2), `duracion_estimada_min` (smallint), `encoded_polyline` (text), `hora_inicio_real`, `hora_termino_real` (timestampTz null), `motivo_cancelacion` (text null), `cancelada_en` (timestampTz null), `cancelada_por_admin_id` (FK null → `administradores`), `origen_tipo` y `destino_tipo` (`gps`, `manual`, `planta`), `origen_latitud/longitud/nombre`, `destino_latitud/longitud/nombre` (null mientras se espera el GPS y en rutas antiguas), `activada_en` (timestampTz null: cuando el GPS calculó la ruta), timestamps.
 Índices: `(fecha_programada, estado)`, `chofer_id`, `camion_id`. Restricción: una ruta no cancelada por camión y fecha.
 
 ### `ruta_puntos` — paradas (BE-10, BE-11)
@@ -182,7 +182,7 @@ Tramos en que el camión se alejó de la ruta planificada (ver `docs/API.md` §3
 |---|---|---|
 | Punto (`estado_llenado`) | sin medición (`null`) · vacio → bajo → medio → alto → lleno | Por porcentaje (umbrales 10/40/70/89, `EstadoLlenado::desdePorcentaje`); la recolección lo devuelve a `vacio` con 0 % y origen `recoleccion`; al pasar `estado_vigente_hasta` vuelve a contar como desconocido (ADR-0013) |
 | Camión | disponible ⇄ en_ruta; disponible ⇄ mantenimiento; * → inactivo | `en_ruta` solo por iniciar/finalizar ruta |
-| Ruta | planificada → en_curso → completada; planificada → cancelada | Iniciar y finalizar las hace el chofer; cancelar, el administrador |
+| Ruta | pendiente_ubicacion → planificada → en_curso → completada; pendiente_ubicacion o planificada → cancelada | Iniciar y finalizar las hace el chofer; cancelar, el administrador |
 | Parada | pendiente → recolectado; pendiente → omitido (al finalizar) | Idempotente por `sync_uuid` |
 | Dispositivo IoT | activo ⇄ sin_reporte / bateria_baja; * → falla / inactivo | `sin_reporte` lo calcula el scheduler con `IOT_MINUTOS_SIN_REPORTE` |
 | Licencia | pendiente → verificada / rechazada; verificada → vencida | `vencida` la marca el scheduler al pasar `fecha_proximo_control` |
@@ -201,4 +201,4 @@ Filas importadas sin coordenadas (`nombre`, `direccion`, `sector_id`, `tipo_punt
 
 ## ruta_puntos.fecha_activa
 
-Copia de la fecha de la ruta mientras esta está planificada o en curso (la mantienen triggers; no se escribe desde la aplicación). Índice único parcial (`punto_id`, `fecha_activa`).
+Copia de la fecha de la ruta mientras esta está pendiente, planificada o en curso (la mantienen triggers; no se escribe desde la aplicación). Índice único parcial (`punto_id`, `fecha_activa`).

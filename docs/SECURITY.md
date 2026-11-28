@@ -9,7 +9,7 @@ Marco de referencia: ISO/IEC 27001/27002, OWASP Top 10 / ASVS / MASVS, TLS 1.2+,
 |---|---|---|
 | Cuentas de administrador | Fuerza bruta, robo de token | Limitación de intentos, tokens con expiración, auditoría de accesos, HTTPS |
 | Datos personales del chofer | Filtración de la base de datos o de los respaldos | Cifrado en la aplicación (`encrypted`), RUT como HMAC, RDS cifrado en reposo, mínimo privilegio |
-| Ubicación del chofer | Vigilancia fuera de la jornada, uso indebido | Pings aceptados solo con ruta `en_curso`, retención limitada, acceso solo para `administrador` |
+| Ubicación del chofer | Vigilancia fuera de la jornada, uso indebido | Pings aceptados solo con ruta `en_curso` (con una ruta pendiente de ubicación, una única posición como origen), retención limitada, acceso solo para `administrador` |
 | Documentos de licencia | Acceso público a archivos | Disco privado, URL firmadas temporales, validación de tipo y tamaño |
 | Token de un sensor | Suplantación del nodo, datos falsos | Un token por dispositivo con hash SHA-256, rotación, límite de peticiones, validación de rango físico |
 | Disponibilidad de la API | Abuso de endpoints de alta frecuencia | Limitación de peticiones en `/gps/*` e `/iot/*`, timeouts, colas |

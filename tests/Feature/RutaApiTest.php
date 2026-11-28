@@ -26,7 +26,31 @@ beforeEach(function () {
     ]);
 });
 
+/** Posición GPS reciente del chofer, junto a la planta, dentro de una ruta ya completada. */
+function conGpsEnLaPlanta(object $t): void
+{
+    $anterior = Ruta::create([
+        'chofer_id' => $t->chofer->id,
+        'camion_id' => $t->camion->id,
+        'fecha_programada' => now()->subDay()->format('Y-m-d'),
+        'estado' => Ruta::ESTADO_COMPLETADA,
+    ]);
+    TelemetriaGps::create([
+        'ruta_id' => $anterior->id,
+        'camion_id' => $t->camion->id,
+        'chofer_id' => $t->chofer->id,
+        'ping_uuid' => (string) Str::uuid(),
+        'latitud' => OsmRouteOptimizerService::PLANTA_LAT,
+        'longitud' => OsmRouteOptimizerService::PLANTA_LNG,
+        'velocidad_kmh' => 0,
+        'precision_m' => 10,
+        'es_simulado' => false,
+        'capturado_en' => now()->subMinute(),
+    ]);
+}
+
 test('genera una ruta optimizada con OSRM, filtra puntos alto/lleno y la entrega al chofer asignado', function () {
+    conGpsEnLaPlanta($this);
     $p1 = Punto::factory()->lleno()->create(['nombre' => 'Los Pablos', 'latitud' => -38.7180, 'longitud' => -72.6050]);
     $p2 = Punto::factory()->create(['nombre' => 'Av. Alemania', 'estado_llenado' => 'alto', 'latitud' => -38.7330, 'longitud' => -72.6100]);
     Punto::factory()->medio()->create(['nombre' => 'Plaza Centro']);
@@ -69,6 +93,7 @@ test('genera una ruta optimizada con OSRM, filtra puntos alto/lleno y la entrega
                 ['waypoint_index' => 0],
                 ['waypoint_index' => 2],
                 ['waypoint_index' => 1],
+                ['waypoint_index' => 3],
             ],
             'trips' => [
                 [
@@ -111,8 +136,10 @@ test('genera una ruta optimizada con OSRM, filtra puntos alto/lleno y la entrega
         ->assertJsonPath('data.paradas.1.punto.id', $p1->id)
         ->assertJsonPath('data.paradas.1.distancia_tramo_km', 3.5);
 
-    // `/trip` rechaza continue_straight; `/route` lo recibe con el orden del viaje y vuelve al origen.
+    // `/trip` rechaza continue_straight y fija inicio y fin; `/route` lo recibe con el orden del viaje hasta el destino.
     Http::assertSent(fn (Request $peticion): bool => str_contains($peticion->url(), '/trip/v1/driving/')
+        && str_contains($peticion->url(), 'source=first') && str_contains($peticion->url(), 'destination=last')
+        && str_contains($peticion->url(), 'roundtrip=false')
         && ! str_contains($peticion->url(), 'continue_straight'));
     Http::assertSent(fn (Request $peticion): bool => str_contains(
         $peticion->url(),
@@ -143,6 +170,7 @@ test('genera una ruta optimizada con OSRM, filtra puntos alto/lleno y la entrega
 });
 
 test('si /route falla tras /trip conserva el orden y el trazado del viaje', function () {
+    conGpsEnLaPlanta($this);
     $p1 = Punto::factory()->lleno()->create(['latitud' => -38.7180, 'longitud' => -72.6050]);
     $p2 = Punto::factory()->lleno()->create(['latitud' => -38.7330, 'longitud' => -72.6100]);
 
@@ -150,7 +178,7 @@ test('si /route falla tras /trip conserva el orden y el trazado del viaje', func
         'router.project-osrm.org/route/*' => Http::response([], 503),
         'router.project-osrm.org/trip/*' => Http::response([
             'code' => 'Ok',
-            'waypoints' => [['waypoint_index' => 0], ['waypoint_index' => 2], ['waypoint_index' => 1]],
+            'waypoints' => [['waypoint_index' => 0], ['waypoint_index' => 2], ['waypoint_index' => 1], ['waypoint_index' => 3]],
             'trips' => [[
                 'geometry' => 'trazado_del_viaje',
                 'distance' => 12450.0,
@@ -179,6 +207,7 @@ test('si /route falla tras /trip conserva el orden y el trazado del viaje', func
 });
 
 test('si OSRM falla o hace timeout aplica respaldo local automatico sin trabar el despacho', function () {
+    conGpsEnLaPlanta($this);
     $cerca = Punto::factory()->lleno()->create(['nombre' => 'Cerca', 'latitud' => -38.7580, 'longitud' => -72.5870]);
     $lejos = Punto::factory()->create(['nombre' => 'Lejos', 'estado_llenado' => 'alto', 'latitud' => -38.7180, 'longitud' => -72.6050]);
 
@@ -203,6 +232,7 @@ test('si OSRM falla o hace timeout aplica respaldo local automatico sin trabar e
 });
 
 test('ciclo completo del chofer: iniciar, sincronizar lote idempotente y finalizar ruta', function () {
+    conGpsEnLaPlanta($this);
     $punto = Punto::factory()->lleno()->create(['latitud' => -38.7400, 'longitud' => -72.5850]);
     Http::fake(['router.project-osrm.org/*' => Http::response([], 503)]);
 
@@ -318,7 +348,7 @@ test('rechaza generar ruta con un chofer que tiene otro camion asignado', functi
         ->assertJsonPath('message', 'El chofer seleccionado ya tiene otro camión asignado.');
 });
 
-test('la ruta parte de la ultima posicion GPS valida del chofer y si no hay de la planta', function () {
+test('el origen es la posición GPS válida del chofer de los últimos 10 minutos', function () {
     Punto::factory()->lleno()->create();
     Http::fake(['router.project-osrm.org/*' => Http::response([], 500)]);
     $url = '/api/v1/rutas/generar';
@@ -329,10 +359,7 @@ test('la ruta parte de la ultima posicion GPS valida del chofer y si no hay de l
     ];
 
     $servicio = app(GpsTelemetryService::class);
-    expect($servicio->origenParaChofer($this->chofer))->toBe([
-        OsmRouteOptimizerService::PLANTA_LAT,
-        OsmRouteOptimizerService::PLANTA_LNG,
-    ]);
+    expect($servicio->posicionReciente($this->chofer))->toBeNull();
 
     $ruta = Ruta::create([
         'chofer_id' => $this->chofer->id,
@@ -354,27 +381,31 @@ test('la ruta parte de la ultima posicion GPS valida del chofer y si no hay de l
         'velocidad_kmh' => 0,
         'es_simulado' => false,
     ]);
-    $crear(['latitud' => -38.70, 'longitud' => -72.60, 'precision_m' => 10, 'capturado_en' => now()->subMinutes(20)]);
+    $crear(['latitud' => -38.70, 'longitud' => -72.60, 'precision_m' => 10, 'capturado_en' => now()->subMinutes(8)]);
     // Ping más reciente pero impreciso: se ignora.
     $crear(['latitud' => -38.80, 'longitud' => -72.70, 'precision_m' => 400, 'capturado_en' => now()->subMinutes(5)]);
     // Ping antiguo (fuera de vigencia): se ignora.
-    $crear(['latitud' => -38.90, 'longitud' => -72.90, 'precision_m' => 5, 'capturado_en' => now()->subDays(3)]);
+    $crear(['latitud' => -38.90, 'longitud' => -72.90, 'precision_m' => 5, 'capturado_en' => now()->subMinutes(30)]);
 
-    expect($servicio->origenParaChofer($this->chofer))->toBe([-38.70, -72.60]);
+    expect($servicio->posicionReciente($this->chofer)?->latitud)->toBe(-38.70);
 
     $this->actingAs($this->adminUser, 'sanctum')
         ->postJson($url, $payload(now()->format('Y-m-d')))
-        ->assertCreated();
+        ->assertCreated()
+        ->assertJsonPath('data.origen.tipo', 'gps')
+        ->assertJsonPath('data.origen.latitud', -38.7)
+        ->assertJsonPath('data.destino.tipo', 'planta');
 });
 
 /**
- * Tres puntos al norponiente de la planta. Generada desde la planta (sin GPS del chofer
- * y con OSRM caído), la ruta queda planificada en el orden C, B, A.
+ * Tres puntos al norponiente de la planta. Generada desde la planta (con el chofer junto a
+ * ella y OSRM caído), la ruta queda planificada en el orden C, B, A.
  *
  * @return array{ruta_id: int, a: Punto, b: Punto, c: Punto}
  */
 function generarRutaParaOrdenarAlIniciar(object $t): array
 {
+    conGpsEnLaPlanta($t);
     $a = Punto::factory()->lleno()->create(['nombre' => 'A', 'latitud' => -38.7305, 'longitud' => -72.6005]);
     $b = Punto::factory()->lleno()->create(['nombre' => 'B', 'latitud' => -38.7350, 'longitud' => -72.6050]);
     $c = Punto::factory()->lleno()->create(['nombre' => 'C', 'latitud' => -38.7450, 'longitud' => -72.6150]);
@@ -487,7 +518,7 @@ test('con OSRM la cercanía es por calles: lo cercano en línea recta pero sin p
     expect(AuditLog::where('accion', 'ruta_iniciada')->latest('id')->first()->detalles['fuente_ruteo'])->toBe('osrm');
 });
 
-test('sin posición al iniciar ordena desde la última posición conocida o la planta y valida las coordenadas', function () {
+test('sin posición al iniciar ordena desde la última posición conocida o el origen guardado y valida las coordenadas', function () {
     Http::fake(['router.project-osrm.org/*' => Http::response([], 503)]);
     ['ruta_id' => $rutaId, 'c' => $c] = generarRutaParaOrdenarAlIniciar($this);
 
@@ -501,17 +532,19 @@ test('sin posición al iniciar ordena desde la última posición conocida o la p
         ->assertJsonValidationErrors('latitud');
     expect(Ruta::findOrFail($rutaId)->estado)->toBe(Ruta::ESTADO_PLANIFICADA);
 
-    // Sin GPS reciente del chofer, la parada más cercana a la planta va primero.
+    // Sin GPS reciente del chofer se usa el origen guardado en la ruta (la planta).
+    $this->travel(30)->minutes();
     $this->actingAs($this->chofer->user, 'sanctum')
         ->postJson("/api/v1/rutas/{$rutaId}/iniciar")
         ->assertOk()
         ->assertJsonPath('data.paradas.0.punto.id', $c->id);
 
-    expect(AuditLog::where('accion', 'ruta_iniciada')->latest('id')->first()->detalles['orden_desde'])->toBe('planta');
+    expect(AuditLog::where('accion', 'ruta_iniciada')->latest('id')->first()->detalles['orden_desde'])->toBe('origen_de_la_ruta');
 });
 
 function generarRutaParaCancelar(object $t): int
 {
+    conGpsEnLaPlanta($t);
     Http::fake(['router.project-osrm.org/*' => Http::response([], 503)]);
     Punto::factory()->lleno()->create(['latitud' => -38.7400, 'longitud' => -72.5850]);
     Punto::factory()->lleno()->create(['latitud' => -38.7420, 'longitud' => -72.5870]);

@@ -26,7 +26,8 @@ class GpsTelemetryService
 
     public const TOLERANCIA_RELOJ_SEG = 5;
 
-    public const VIGENCIA_ORIGEN_HORAS = 24;
+    /** Antigüedad máxima de una posición para usarla como origen de una ruta. */
+    public const VIGENCIA_ORIGEN_MINUTOS = 10;
 
     /**
      * Registra uno o varios pings GPS para el chofer autenticado, respetando
@@ -150,28 +151,19 @@ class GpsTelemetryService
     }
 
     /**
-     * Origen de una ruta nueva: última posición GPS válida del chofer (precisión
-     * aceptable, capturada en las últimas 24 h) o, si no existe, la Planta Terranova.
-     *
-     * @return array{0: float, 1: float} [latitud, longitud]
+     * Última posición GPS válida y reciente del chofer, o `null`.
      */
-    public function origenParaChofer(Chofer $chofer): array
+    public function posicionReciente(Chofer $chofer): ?TelemetriaGps
     {
-        $ultimo = TelemetriaGps::query()
+        return TelemetriaGps::query()
             ->where('chofer_id', $chofer->id)
-            ->where('capturado_en', '>=', now()->subHours(self::VIGENCIA_ORIGEN_HORAS))
+            ->where('capturado_en', '>=', now()->subMinutes(self::VIGENCIA_ORIGEN_MINUTOS))
             ->where(function ($q): void {
                 $q->whereNull('precision_m')->orWhere('precision_m', '<=', self::MAX_PRECISION_M);
             })
             ->orderByDesc('capturado_en')
             ->orderByDesc('id')
             ->first();
-
-        if ($ultimo instanceof TelemetriaGps) {
-            return [(float) $ultimo->latitud, (float) $ultimo->longitud];
-        }
-
-        return [OsmRouteOptimizerService::PLANTA_LAT, OsmRouteOptimizerService::PLANTA_LNG];
     }
 
     /**

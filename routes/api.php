@@ -153,7 +153,9 @@ Route::prefix('v1')->group(function () {
         Route::post('dispositivos/{dispositivo}/calibrar-vacio', [DispositivoController::class, 'calibrarVacio']);
 
         Route::get('rutas', [RutaController::class, 'index']);
+        Route::get('rutas/avisos', [RutaController::class, 'avisos']);
         Route::post('rutas/generar', [RutaController::class, 'generar']);
+        Route::post('rutas/{ruta}/origen', [RutaController::class, 'elegirOrigen']);
         Route::get('rutas/multiples/disponibles', [RutasMultiplesController::class, 'disponibles']);
         Route::post('rutas/multiples/previsualizar', [RutasMultiplesController::class, 'previsualizar']);
         Route::post('rutas/multiples', [RutasMultiplesController::class, 'store']);

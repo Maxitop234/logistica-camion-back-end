@@ -10,6 +10,7 @@ use App\Models\Ruta;
 use App\Models\RutaPunto;
 use App\Models\TelemetriaGps;
 use App\Services\GpsTelemetryService;
+use App\Services\Rutas\ActivadorDeRutaPendiente;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,7 +23,7 @@ class GpsController extends Controller
     /**
      * Recibe un ping GPS o un lote de pings enviados por el chofer.
      */
-    public function ping(StoreGpsPingRequest $request): JsonResponse
+    public function ping(StoreGpsPingRequest $request, ActivadorDeRutaPendiente $activador): JsonResponse
     {
         $chofer = $request->user()?->chofer()->first();
         if (! $chofer instanceof Chofer) {
@@ -42,7 +43,15 @@ class GpsController extends Controller
             ], 403);
         }
 
+        $rutaGenerada = $activador->conPings($chofer, $pings);
         $resultado = $this->gpsService->registrarPings($chofer, $pings);
+
+        if ($rutaGenerada !== null) {
+            return response()->json([
+                'message' => 'Ruta generada desde tu ubicación.',
+                'data' => [...$resultado, 'ruta_generada' => $rutaGenerada],
+            ], 201);
+        }
 
         if ($resultado['aceptados'] === 0 && $resultado['duplicados'] === 0 && $resultado['rechazados'] > 0) {
             return response()->json([

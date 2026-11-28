@@ -36,11 +36,32 @@ class RutaResource extends JsonResource
             'distancia_real_km' => (float) ($this->distancia_real_km ?? 0),
             'duracion_estimada_min' => $this->duracion_estimada_min,
             'encoded_polyline' => $this->encoded_polyline,
+            'origen' => $this->extremo('origen'),
+            'destino' => $this->extremo('destino'),
+            'activada_en' => $this->activada_en?->toIso8601String(),
             'hora_inicio_real' => $this->hora_inicio_real?->toIso8601String(),
             'hora_termino_real' => $this->hora_termino_real?->toIso8601String(),
             'motivo_cancelacion' => $this->motivo_cancelacion,
             'cancelada_en' => $this->cancelada_en?->toIso8601String(),
             'paradas' => RutaPuntoResource::collection($this->whenLoaded('paradas')),
+        ];
+    }
+
+    /**
+     * Origen o destino guardado; las coordenadas faltan mientras se espera el GPS.
+     *
+     * @param  'origen'|'destino'  $extremo
+     * @return array{tipo: string, latitud: float|null, longitud: float|null, nombre: string|null}|null
+     */
+    private function extremo(string $extremo): ?array
+    {
+        $tipo = $this->resource->getAttribute("{$extremo}_tipo");
+
+        return $tipo === null ? null : [
+            'tipo' => $tipo,
+            'latitud' => $this->resource->getAttribute("{$extremo}_latitud"),
+            'longitud' => $this->resource->getAttribute("{$extremo}_longitud"),
+            'nombre' => $this->resource->getAttribute("{$extremo}_nombre"),
         ];
     }
 }

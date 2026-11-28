@@ -12,13 +12,17 @@ use App\Models\Punto;
 use App\Services\GpsTelemetryService;
 use App\Services\OsmRouteOptimizerService;
 use App\Services\Rutas\CreadorDeRutas;
+use App\Services\Rutas\Extremo;
 use App\Services\Rutas\RutaNoDisponible;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 
 class RutasMultiplesController extends Controller
 {
-    public function __construct(private readonly CreadorDeRutas $creador) {}
+    public function __construct(
+        private readonly CreadorDeRutas $creador,
+        private readonly GpsTelemetryService $gps,
+    ) {}
 
     /**
      * Cifras y puntos que se pueden repartir en la fecha.
@@ -29,7 +33,22 @@ class RutasMultiplesController extends Controller
         $listos = $activos->filter->listoParaRecolectar();
         $disponibles = $this->creador->puntosDisponibles($request->validated('fecha_programada'));
 
+        // Para repartir según dónde está cada chofer, cuando se sabe.
+        $origenes = Chofer::query()->orderBy('id')->get()
+            ->map(function (Chofer $chofer): ?array {
+                $posicion = $this->gps->posicionReciente($chofer);
+
+                return $posicion === null ? null : [
+                    'chofer_id' => $chofer->id,
+                    'latitud' => $posicion->latitud,
+                    'longitud' => $posicion->longitud,
+                ];
+            })
+            ->filter()
+            ->values();
+
         return response()->json(['data' => [
+            'origenes_gps' => $origenes,
             'activos' => $activos->count(),
             'alto' => $listos->where('estado_llenado', Punto::ESTADO_ALTO)->count(),
             'lleno' => $listos->where('estado_llenado', Punto::ESTADO_LLENO)->count(),
@@ -46,25 +65,38 @@ class RutasMultiplesController extends Controller
     }
 
     /**
-     * Orden, distancia y recorrido por calles de cada ruta propuesta: no crea nada.
+     * Orden, distancia y recorrido por calles de cada ruta propuesta: no crea
+     * nada. Sin origen conocido responde `pendiente_ubicacion`, sin cifras.
      */
-    public function previsualizar(
-        CrearRutasMultiplesRequest $request,
-        OsmRouteOptimizerService $optimizador,
-        GpsTelemetryService $gps,
-    ): JsonResponse {
+    public function previsualizar(CrearRutasMultiplesRequest $request, OsmRouteOptimizerService $optimizador): JsonResponse
+    {
         try {
             $planes = $this->planes($request);
         } catch (RutaNoDisponible $e) {
             return response()->json(['message' => $e->getMessage()], $e->estado);
         }
 
-        return response()->json(['data' => ['rutas' => array_map(static function (array $plan) use ($optimizador, $gps): array {
-            [$latitud, $longitud] = $gps->origenParaChofer($plan['chofer']);
-            $ruta = $optimizador->optimizar($plan['puntos'], $latitud, $longitud, now());
+        return response()->json(['data' => ['rutas' => array_map(function (array $plan) use ($optimizador): array {
+            $origen = $this->creador->origenPara($plan['chofer'], $plan['origen']);
+            if ($origen === null) {
+                return [
+                    'chofer_id' => $plan['chofer']->id,
+                    'pendiente_ubicacion' => true,
+                    'punto_ids' => $plan['puntos']->pluck('id')->all(),
+                    'distancia_km' => null,
+                    'duracion_min' => null,
+                    'encoded_polyline' => null,
+                    'fuente' => null,
+                ];
+            }
+            $destino = Extremo::destino($plan['destino']);
+            $ruta = $optimizador->optimizar(
+                $plan['puntos'], $origen->latitud, $origen->longitud, now(), $destino->latitud, $destino->longitud,
+            );
 
             return [
                 'chofer_id' => $plan['chofer']->id,
+                'pendiente_ubicacion' => false,
                 'punto_ids' => array_values(array_map(static fn (array $parada): int => $parada['punto']->id, $ruta['paradas'])),
                 'distancia_km' => $ruta['distancia_km'],
                 'duracion_min' => $ruta['duracion_min'],
@@ -93,7 +125,7 @@ class RutasMultiplesController extends Controller
     /**
      * Revalida parejas y puntos de la solicitud contra el estado actual.
      *
-     * @return list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>}>
+     * @return list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>, origen: array<string, mixed>|null, destino: array<string, mixed>|null}>
      *
      * @throws RutaNoDisponible
      */
@@ -124,6 +156,8 @@ class RutasMultiplesController extends Controller
                 'chofer' => $chofer,
                 'camion' => $camion,
                 'puntos' => $disponibles->only(array_map(intval(...), array_values($ruta['punto_ids'])))->values(),
+                'origen' => $ruta['origen'] ?? null,
+                'destino' => $ruta['destino'] ?? null,
             ];
         }, $rutas);
     }
