@@ -283,6 +283,19 @@ class Punto extends Model
     }
 
     /**
+     * Parada pendiente en una ruta planificada o en curso: el punto está «en ruta».
+     *
+     * @return HasOne<RutaPunto, $this>
+     */
+    public function paradaActiva(): HasOne
+    {
+        return $this->hasOne(RutaPunto::class)->ofMany(
+            ['id' => 'max'],
+            fn ($query) => $query->whereNotNull('fecha_activa')->where('estado_parada', '!=', RutaPunto::ESTADO_RECOLECTADO),
+        );
+    }
+
+    /**
      * @return HasOne<Dispositivo, $this>
      */
     public function dispositivo(): HasOne

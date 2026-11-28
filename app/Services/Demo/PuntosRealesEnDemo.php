@@ -48,6 +48,7 @@ class PuntosRealesEnDemo
             ->whereNull('codigo_externo')
             ->whereIn('nombre', DemoSeeder::NOMBRES_DE_PUNTOS)
             ->where('activo', true)
+            ->whereDoesntHave('paradaActiva')
             ->get();
         $admin = User::query()->where('role', 'administrador')->orderBy('id')->first();
         $libres = Punto::query()->whereNotNull('codigo_externo')->where('activo', true)

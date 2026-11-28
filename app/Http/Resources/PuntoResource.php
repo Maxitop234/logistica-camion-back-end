@@ -46,6 +46,19 @@ class PuntoResource extends JsonResource
             'bateria_voltaje' => $this->bateria_voltaje !== null ? (float) $this->bateria_voltaje : null,
             'ultimo_heartbeat_iot' => $this->ultimo_heartbeat_iot?->toIso8601String(),
             'activo' => (bool) $this->activo,
+            'en_ruta' => $this->whenLoaded('paradaActiva', function (): ?array {
+                $ruta = $this->paradaActiva?->ruta;
+
+                return $ruta === null ? null : [
+                    'ruta_id' => $ruta->id,
+                    'estado' => $ruta->estado,
+                    'fecha_programada' => $ruta->fecha_programada->toDateString(),
+                    'chofer_id' => $ruta->chofer_id,
+                    'chofer' => $ruta->chofer->nombre_cifrado,
+                    'camion_id' => $ruta->camion_id,
+                    'patente' => $ruta->camion->patente,
+                ];
+            }),
             'lecturas' => $this->whenLoaded(
                 'lecturas',
                 fn () => LecturaPuntoResource::collection($this->lecturas)->resolve(),

@@ -15,6 +15,7 @@ use App\Models\Ruta;
 use App\Models\RutaPunto;
 use App\Services\Iot\SimuladorDeSensores;
 use App\Services\Puntos\AsignadorDeSector;
+use App\Services\Puntos\BloqueoPorRuta;
 use App\Services\PuntoTelemetryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +26,8 @@ use Illuminate\Support\Facades\DB;
 
 class PuntoController extends Controller
 {
+    private const EN_RUTA = ['paradaActiva.ruta.chofer', 'paradaActiva.ruta.camion'];
+
     /**
      * Lista los puntos de reciclaje para el administrador (activos primero).
      *
@@ -89,17 +92,25 @@ class PuntoController extends Controller
             }
         }
 
-        return PuntoResource::collection($query->get());
+        return PuntoResource::collection($query->with(self::EN_RUTA)->get());
     }
 
     /**
-     * Lista solo puntos activos en modo lectura para el chofer.
+     * Lista solo puntos activos en modo lectura para el chofer. Los que están en
+     * la ruta de otro chofer no se entregan.
      */
-    public function indexChofer(): AnonymousResourceCollection
+    public function indexChofer(Request $request): AnonymousResourceCollection
     {
         SimuladorDeSensores::completarSiDemo();
 
+        $choferId = $request->user()?->chofer?->id;
         $puntos = Punto::where('activo', true)
+            ->whereNotIn('id', RutaPunto::query()
+                ->select('punto_id')
+                ->whereNotNull('fecha_activa')
+                ->where('estado_parada', '!=', RutaPunto::ESTADO_RECOLECTADO)
+                ->whereHas('ruta', fn (Builder $q) => $q->where('chofer_id', '!=', $choferId)))
+            ->with(self::EN_RUTA)
             ->orderByRaw('porcentaje_llenado IS NULL')
             ->orderByDesc('porcentaje_llenado')
             ->orderBy('nombre')
@@ -113,7 +124,7 @@ class PuntoController extends Controller
      */
     public function show(Punto $punto): PuntoResource
     {
-        $punto->load(['lecturas' => fn ($q) => $q->limit(15)]);
+        $punto->load(['lecturas' => fn ($q) => $q->limit(15), ...self::EN_RUTA]);
 
         return new PuntoResource($punto);
     }
@@ -215,7 +226,7 @@ class PuntoController extends Controller
             $datos['fuente_ubicacion'] = Punto::FUENTE_MANUAL;
         }
 
-        DB::transaction(function () use ($punto, $datos, $porcentajeNuevo, $estadoNuevo, $request, $telemetry): void {
+        BloqueoPorRuta::ejecutar(function () use ($punto, $datos, $porcentajeNuevo, $estadoNuevo, $request, $telemetry): void {
             if ($datos !== []) {
                 $punto->update($datos);
             }
@@ -240,33 +251,24 @@ class PuntoController extends Controller
                 'punto_id' => $punto->id,
                 'campos' => array_keys($request->validated()),
             ]);
-        });
+        }, $punto);
 
         return new PuntoResource($punto->fresh()->load(['lecturas' => fn ($q) => $q->limit(15)]));
     }
 
     /**
-     * Baja lógica del punto (activo = false). `409` si está en una ruta en curso.
+     * Baja lógica del punto (activo = false). `409` si está en una ruta activa.
      */
-    public function destroy(Request $request, Punto $punto): PuntoResource|JsonResponse
+    public function destroy(Request $request, Punto $punto): PuntoResource
     {
-        $enRutaEnCurso = RutaPunto::query()
-            ->where('punto_id', $punto->id)
-            ->whereHas('ruta', fn (Builder $q) => $q->where('estado', Ruta::ESTADO_EN_CURSO))
-            ->exists();
+        BloqueoPorRuta::ejecutar(function () use ($punto, $request): void {
+            $punto->update(['activo' => false]);
 
-        if ($enRutaEnCurso) {
-            return response()->json([
-                'message' => 'No se puede desactivar el punto: está en una ruta en curso. Espera a que el chofer la finalice.',
-            ], 409);
-        }
-
-        $punto->update(['activo' => false]);
-
-        AuditLog::registrar('punto_desactivado', $request->user(), $request, [
-            'punto_id' => $punto->id,
-            'nombre' => $punto->nombre,
-        ]);
+            AuditLog::registrar('punto_desactivado', $request->user(), $request, [
+                'punto_id' => $punto->id,
+                'nombre' => $punto->nombre,
+            ]);
+        }, $punto);
 
         return new PuntoResource($punto->fresh());
     }
@@ -299,7 +301,8 @@ class PuntoController extends Controller
         $datos = $request->validated();
         $medidoEn = isset($datos['medido_en']) ? Carbon::parse((string) $datos['medido_en']) : null;
 
-        $resultado = $telemetry->registrarLectura(
+        // Es una acción manual del administrador: también queda bloqueada en ruta.
+        $resultado = BloqueoPorRuta::ejecutar(fn (): array => $telemetry->registrarLectura(
             punto: $punto,
             origen: Punto::ORIGEN_SENSOR_IOT,
             distanciaCm: isset($datos['distancia_cm']) ? (float) $datos['distancia_cm'] : null,
@@ -308,7 +311,7 @@ class PuntoController extends Controller
             medidoEn: $medidoEn,
             lecturaUuid: $datos['lectura_uuid'] ?? null,
             registradaPor: $request->user(),
-        );
+        ), $punto);
 
         $puntoActualizado = $resultado['punto']->load(['lecturas' => fn ($q) => $q->limit(15)]);
 

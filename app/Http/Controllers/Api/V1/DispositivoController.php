@@ -12,6 +12,7 @@ use App\Models\Punto;
 use App\Services\Iot\IotException;
 use App\Services\Iot\SimuladorDeSensores;
 use App\Services\Iot\VinculacionDeDispositivos;
+use App\Services\Puntos\BloqueoPorRuta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -83,7 +84,10 @@ class DispositivoController extends Controller
 
     public function desvincular(Request $request, Dispositivo $dispositivo): JsonResponse
     {
-        return $this->respuesta($this->vinculacion->desvincular($dispositivo, $request->user()), true);
+        return $this->respuesta(BloqueoPorRuta::ejecutar(
+            fn (): Dispositivo => $this->vinculacion->desvincular($dispositivo, $request->user()),
+            $dispositivo->punto,
+        ), true);
     }
 
     public function mover(Request $request, Dispositivo $dispositivo): JsonResponse
@@ -92,7 +96,13 @@ class DispositivoController extends Controller
             'punto_id' => ['required', 'integer', Rule::exists('puntos', 'id')],
         ]);
 
-        return $this->respuesta($this->vinculacion->mover($dispositivo, Punto::query()->whereKey($datos['punto_id'])->firstOrFail(), $request->user()), true);
+        $destino = Punto::query()->whereKey($datos['punto_id'])->firstOrFail();
+
+        return $this->respuesta(BloqueoPorRuta::ejecutar(
+            fn (): Dispositivo => $this->vinculacion->mover($dispositivo, $destino, $request->user()),
+            $dispositivo->punto,
+            $destino,
+        ), true);
     }
 
     public function desactivar(Request $request, Dispositivo $dispositivo): JsonResponse

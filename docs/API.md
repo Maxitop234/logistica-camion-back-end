@@ -489,3 +489,9 @@ KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin regis
 `POST /rutas/multiples`: `{ "fecha_programada", "rutas": [{ "chofer_id", "camion_id", "punto_ids": [] }] }`. Crea todas o ninguna; `409` si un punto ya quedó en otra ruta.
 
 **Un punto nunca está en dos rutas planificadas o en curso de la misma fecha**: la generación individual y la múltiple excluyen los ya asignados, verifican dentro de una transacción con bloqueo y la base lo impone con un índice único (`ruta_puntos.fecha_activa`, mantenida por triggers).
+
+## Puntos «en ruta»
+
+Un punto está en ruta si tiene una parada no recolectada en una ruta planificada o en curso. `GET /puntos` y `GET /puntos/{id}` incluyen `en_ruta` (`ruta_id`, `estado`, `fecha_programada`, `chofer_id`, `chofer`, `camion_id`, `patente`) o `null`.
+
+Mientras está en ruta, editar, ajustar el nivel (incluida la lectura simulada), desactivar y mover o quitar su sensor responden `409` con «En la ruta #N de (chofer)…». Las lecturas de sensores siguen actualizando el nivel. `GET /chofer/puntos` no entrega los puntos que están en la ruta de otro chofer.
