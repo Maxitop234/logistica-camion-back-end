@@ -9,6 +9,7 @@
 struct Lectura {
   float distanciaCm;  // NAN si ninguna muestra tuvo eco.
   float bateriaV;     // NAN si no se pudo leer.
+  int16_t rssiDbm;    // Señal al medir; 0 = sin dato (se omite).
   uint32_t medidoEn;  // Segundos Unix UTC.
   char uuid[37];      // UUID v4: el servidor descarta duplicados por este valor.
 };

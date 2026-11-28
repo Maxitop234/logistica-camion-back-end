@@ -41,13 +41,6 @@ class UpdatePuntoRequest extends FormRequest
             'porcentaje_llenado' => ['sometimes', 'integer', 'between:0,100'],
             'estado_llenado' => ['sometimes', 'string', Rule::enum(EstadoLlenado::class)],
             'altura_contenedor_cm' => ['sometimes', 'numeric', 'between:30,500'],
-            'sensor_codigo' => [
-                'sometimes',
-                'nullable',
-                'string',
-                'max:64',
-                Rule::unique('puntos', 'sensor_codigo')->ignore($punto),
-            ],
         ];
     }
 
@@ -64,10 +57,6 @@ class UpdatePuntoRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if (is_string($this->sensor_codigo)) {
-            $limpio = trim($this->sensor_codigo);
-            $this->merge(['sensor_codigo' => $limpio === '' ? null : $limpio]);
-        }
         if (is_string($this->sector) && trim($this->sector) === '') {
             $this->merge(['sector' => null]);
         }

@@ -14,7 +14,8 @@ constexpr uint32_t PAUSA_ENTRE_MUESTRAS_MS = 60;   // El HC-SR04 pide >= 60 ms e
 constexpr uint32_t TIMEOUT_ECO_US = 30000;         // ~5 m ida y vuelta; sin eco = muestra perdida.
 constexpr float VELOCIDAD_SONIDO_CM_US = 0.0343f;  // A ~20 °C.
 
-// Batería: factor del divisor resistivo (R1 = R2 = 100 kΩ → 2,0).
+// Batería: factor del divisor resistivo (R1 = R2 = 100 kΩ → 2,0). Para
+// calibrarlo ver «Calibrar la lectura de la batería» en README.md.
 constexpr float FACTOR_DIVISOR_BATERIA = 2.0f;
 constexpr uint8_t MUESTRAS_BATERIA = 8;
 
@@ -28,6 +29,11 @@ constexpr uint32_t TIMEOUT_HTTP_MS = 90000;
 constexpr uint32_t TIMEOUT_INTENTO_MAX_MS = 65000;
 constexpr uint32_t PAUSA_REINTENTO_MS = 3000;
 constexpr uint8_t MAX_INTENTOS_HTTP = 3;
+
+// Intervalo que se acepta del servidor y pausa mientras el sensor no está aprobado.
+constexpr uint32_t INTERVALO_MINIMO_SEG = 10;
+constexpr uint32_t INTERVALO_MAXIMO_SEG = 86400;
+constexpr uint32_t ESPERA_APROBACION_SEG = 300;
 
 // Lecturas guardadas sin conexión (la más antigua se descarta al llenarse).
 constexpr uint8_t MAX_PENDIENTES = 50;

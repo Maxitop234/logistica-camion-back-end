@@ -41,7 +41,7 @@ Marco de referencia: ISO/IEC 27001/27002, OWASP Top 10 / ASVS / MASVS, TLS 1.2+,
 
 ## 4. Controles por implementar con cada módulo
 
-- **IoT (BE-05, BE-06):** token aleatorio de 40 caracteres o más, guardado como `hash('sha256', token)` y comparado con `hash_equals`; header `X-IoT-Token`; `RateLimiter` de 12 peticiones por minuto por dispositivo; rechazo de distancias fuera del rango físico del sensor; token en `secrets.h`, excluido de Git.
+- **IoT (implementado):** token por dispositivo guardado como `sha256`, entregado una sola vez tras aprobar el sensor con el código de su etiqueta; header `X-IoT-Token` o `Bearer`; límite de 120 lecturas por minuto y límites propios en la vinculación; las distancias imposibles se registran como inválidas. El firmware guarda el token en la memoria del nodo.
 - **GPS (BE-07, BE-08):** solo el rol `chofer` puede enviar posiciones, solo si tiene ruta `en_curso` y solo para su propio camión; 30 peticiones por minuto por usuario; validación de coordenadas dentro de la región.
 - **Licencias (BE-12):** archivos en disco privado; MIME `application/pdf`, `image/jpeg` o `image/png`; tamaño máximo `LICENCIAS_MAX_KB`; nombre aleatorio; descarga solo con URL firmadas de 5 minutos; auditoría de cada verificación.
 - **Rutas (BE-11):** un chofer solo opera sus propias rutas (policy `RutaPolicy`); `sync_uuid` único para evitar repeticiones.

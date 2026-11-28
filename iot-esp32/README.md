@@ -8,12 +8,12 @@ Proyecto PlatformIO, framework Arduino, placa `esp32dev`.
 
 1. Despierta, mide la distancia (mediana de 5 muestras con eco) y la batería (promedio de 8 lecturas del ADC).
 2. Se conecta al Wi-Fi y pone la hora por NTP (se conserva durante el deep sleep).
-3. Envía `POST {API_URL}/api/v1/iot/lecturas` con `Authorization: Bearer {IOT_TOKEN}` y:
+3. Si aún no tiene token, hace la vinculación (ver abajo). Luego envía `POST {API_URL}/api/v1/iot/lecturas` con `Authorization: Bearer {token}` y:
    ```json
-   {"distancia_cm": 41.5, "bateria_voltaje": 3.87, "lectura_uuid": "5b3c2a30-…", "medido_en": "2026-11-25T18:00:00Z"}
+   {"distancia_cm": 41.5, "bateria_voltaje": 3.87, "lectura_uuid": "5b3c2a30-…", "medido_en": "2026-11-25T18:00:00Z", "rssi_dbm": -67}
    ```
    Si ninguna muestra tuvo eco envía `"distancia_cm": null, "error": "sin_eco"` (el servidor lo exige para el diagnóstico).
-4. Duerme `INTERVALO_SEG` (300 s por defecto) descontando lo que tardó el ciclo.
+4. Duerme el intervalo indicado por el servidor (o `INTERVALO_SEG`) descontando lo que tardó el ciclo.
 
 **Sin red:** la lectura queda en la memoria no volátil (NVS, sobrevive a cortes de energía) y se reenvía de la más antigua a la más nueva en el siguiente ciclo con conexión. Caben 50; al llenarse se descarta la más antigua. Reenviar es seguro: el servidor ignora un `lectura_uuid` repetido (responde 200).
 
@@ -32,6 +32,7 @@ Cada lectura espera hasta **90 s** a que el servidor gratuito (Render) despierte
 | `main.cpp` | Ciclo: medir → encolar → conectar → enviar pendientes → apagar radio → dormir. Elige el transporte |
 | `medicion.*` | HC-SR04 (mediana) y batería (ADC) |
 | `lectura.*` | La lectura, su UUID v4 y su JSON (común a todos los transportes) |
+| `credencial.*` | Token e intervalo en NVS y lectura de las respuestas |
 | `pendientes.*` | Cola en NVS; envía a través de la interfaz `Transporte` |
 | `sueno.*` | Deep sleep descontando la duración del ciclo |
 | `reloj.*` | Hora UTC del nodo (la pone en hora el transporte) |
@@ -85,28 +86,38 @@ cp include/secrets.example.h include/secrets.h   # ignorado por git
 |---|---|---|
 | `WIFI_SSID`, `WIFI_PASSWORD` | `secrets.h` | Red Wi-Fi 2,4 GHz |
 | `API_URL` | `secrets.h` | Sin barra final, p. ej. `https://<servicio>.onrender.com` |
-| `IOT_TOKEN` | `secrets.h` | Token del sensor (ver abajo) |
-| `INTERVALO_SEG` | `secrets.h` | 300 en operación; 15 para probar |
+| `CODIGO_HARDWARE`, `CODIGO_VINCULACION` | `secrets.h` | Códigos de la etiqueta (ver «Vinculación») |
+| `IOT_TOKEN` | `secrets.h` | Opcional, solo banco de pruebas |
+| `INTERVALO_SEG` | `secrets.h` | Inicial; luego manda el servidor |
 | `TEST_ONLY` | `secrets.h` | Desactiva la validación del certificado. Solo para un banco de pruebas |
 | Pines, muestras, timeouts | `include/config.h` | Ver comentarios |
 
 **HTTPS:** se valida el certificado del servidor con las raíces públicas de `include/raices_ca.h` (Google Trust Services R1, R3 y R4, que usa Render, y Let's Encrypt ISRG X1 y X2). La validación necesita la hora: si NTP falla, la lectura queda pendiente y se reintenta. Si el servidor pasa a otra autoridad, hay que agregar su raíz en ese archivo.
 
-## Obtener el token
+## Vinculación
 
-El token se entrega una sola vez, al aprobar el sensor en el panel (sección «Sensores»). Con la etiqueta del sensor (código de hardware y código de vinculación, generados con `php artisan iot:generar-etiquetas`):
+1. Genera una etiqueta: `php artisan iot:generar-etiquetas 1 --lote=prueba`.
+2. Copia `CODIGO_HARDWARE` y `CODIGO_VINCULACION` en `include/secrets.h` y sube el firmware.
+3. El nodo se anuncia y aparece en «Sensores» → por vincular. El administrador ingresa el código de la etiqueta y elige el punto.
+4. En el siguiente despertar (cada 5 min mientras está pendiente) el nodo retira el token, lo guarda en NVS y empieza a enviar. El token y el código nunca se imprimen.
 
-```bash
-BASE=https://<servicio>.onrender.com/api/v1
-curl -s -X POST $BASE/iot/vinculacion/anunciar -H 'Content-Type: application/json' \
-  -d '{"codigo_hardware":"ECO-0001","codigo_vinculacion":"XXXX-XXXX-XXXX","firmware_version":"0.1.0"}'
-# El administrador aprueba el sensor en el panel y elige su punto.
-curl -s -X POST $BASE/iot/vinculacion/estado -H 'Content-Type: application/json' \
-  -d '{"codigo_hardware":"ECO-0001","codigo_vinculacion":"XXXX-XXXX-XXXX"}'
-# → "token": "eco_iot_…" (solo la primera vez): cópialo en IOT_TOKEN.
-```
+Si el panel rota el token, el nodo recibe `401`, lo olvida y retira el nuevo en el ciclo siguiente. Para un banco de pruebas se puede definir `IOT_TOKEN` en vez de los códigos (si hay códigos definidos, tienen prioridad).
 
-Si se pierde, el administrador usa «Rotar token» en el detalle del sensor.
+## Intervalo y señal
+
+- El servidor responde `configuracion.intervalo_lectura_seg` (se edita en el detalle del sensor); el nodo lo guarda y lo usa. `INTERVALO_SEG` solo rige hasta la primera respuesta. Se aceptan valores entre 10 s y 24 h.
+- Cada lectura incluye `rssi_dbm` (señal Wi-Fi al medir).
+
+## Calibrar la lectura de la batería
+
+`bateria_voltaje = tensión en GPIO 34 × FACTOR_DIVISOR_BATERIA` (`include/config.h`). Con las resistencias nominales es 2,0, pero su tolerancia desvía la medida:
+
+1. Deja el factor en `2.0f`, sube el firmware y abre el monitor serie.
+2. Mide la batería con un multímetro **en sus bornes** y, en el mismo momento, anota `bateria=… V` del monitor.
+3. `factor nuevo = 2,0 × (voltios del multímetro ÷ voltios del monitor)`.
+4. Escribe ese valor, vuelve a subir y comprueba que difiere menos de 0,05 V.
+
+La alerta «batería baja» del panel salta bajo 3,40 V, así que conviene calibrar cerca de ese rango.
 
 ## Compilar, subir y ver el monitor
 
@@ -130,4 +141,6 @@ Para ver de nuevo el arranque tras el deep sleep el monitor debe quedar abierto 
 
 ## Diferencias con el contrato completo
 
-`docs/IOT_FIRMWARE_CONTRATO.md` describe además la vinculación automática desde el nodo, el intervalo entregado por el servidor (`configuracion.intervalo_lectura_seg`) y el envío de `rssi_dbm`. Esta versión usa un token fijo en `secrets.h` y un intervalo propio. La alerta «sin reportar» del panel usa el intervalo configurado en el servidor (3600 s por defecto): con 300 s en el nodo, conviene fijar ese mismo valor en el sensor desde el panel.
+Frente a `docs/IOT_FIRMWARE_CONTRATO.md` faltan: los códigos grabados en flash de fábrica (hoy van en `secrets.h`), las esperas largas ante `403`/`409` (se reintenta en cada ciclo) y el entorno de pruebas `native`. Sin probar con hardware.
+
+Al actualizar desde la versión anterior, las lecturas que estuvieran pendientes en NVS se descartan (cambió su formato).

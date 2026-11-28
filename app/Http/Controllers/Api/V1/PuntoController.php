@@ -168,7 +168,6 @@ class PuntoController extends Controller
                 'origen_actualizacion' => Punto::ORIGEN_MANUAL,
                 'ultima_actualizacion_estado' => $estadoManual !== null ? now() : null,
                 'altura_contenedor_cm' => $altura,
-                'sensor_codigo' => $datos['sensor_codigo'] ?? null,
                 'activo' => true,
             ]);
 

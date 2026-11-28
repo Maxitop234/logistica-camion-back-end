@@ -40,7 +40,6 @@ class StorePuntoRequest extends FormRequest
             'porcentaje_llenado' => ['sometimes', 'nullable', 'integer', 'between:0,100'],
             'estado_llenado' => ['sometimes', 'nullable', 'string', Rule::enum(EstadoLlenado::class)],
             'altura_contenedor_cm' => ['sometimes', 'numeric', 'between:30,500'],
-            'sensor_codigo' => ['sometimes', 'nullable', 'string', 'max:64', 'unique:puntos,sensor_codigo'],
         ];
     }
 
@@ -57,10 +56,6 @@ class StorePuntoRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if (is_string($this->sensor_codigo)) {
-            $limpio = trim($this->sensor_codigo);
-            $this->merge(['sensor_codigo' => $limpio === '' ? null : $limpio]);
-        }
         if (is_string($this->sector) && trim($this->sector) === '') {
             $this->merge(['sector' => null]);
         }

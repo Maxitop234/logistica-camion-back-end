@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Ruta;
 
+use App\Support\DiaDeNegocio;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CrearRutasMultiplesRequest extends FormRequest
@@ -12,12 +13,20 @@ class CrearRutasMultiplesRequest extends FormRequest
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['fecha_programada.after_or_equal' => 'La fecha de la ruta no puede ser pasada.'];
+    }
+
+    /**
      * @return array<string, array<int, string>>
      */
     public function rules(): array
     {
         return [
-            'fecha_programada' => ['required', 'date_format:Y-m-d'],
+            'fecha_programada' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.DiaDeNegocio::hoy()->format('Y-m-d')],
             'rutas' => ['required', 'array', 'min:1', 'max:20'],
             'rutas.*.chofer_id' => ['required', 'integer', 'distinct', 'exists:choferes,id'],
             'rutas.*.camion_id' => ['required', 'integer', 'distinct', 'exists:camiones,id'],

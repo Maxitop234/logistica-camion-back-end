@@ -31,12 +31,12 @@ EcoRuta reemplaza ese proceso por uno basado en datos reales:
 | CRUD de camiones y choferes (datos personales cifrados) | ✅ Implementado |
 | Sectores (los 12 reales) y puntos de reciclaje: API, zona de operación y vigencia del estado (ADR-0013) | ✅ Implementado (BE-03) |
 | Importación de los sectores y puntos reales desde CSV (`sectores:importar`, `puntos:importar`) | 🔄 En progreso (BE-04: comandos listos, falta confirmar datos con la empresa) |
-| Sensores IoT, telemetría | ⏳ Pendiente (BE-05, BE-06) |
+| Sensores IoT: vinculación, calibración y lecturas (`/iot/lecturas`, tabla `dispositivos`) | ✅ Implementado (BE-05, BE-06) |
 | GPS en vivo, administración de GPS, consumo de comunicaciones | ⏳ Pendiente (BE-07 a BE-09) |
-| Motor de rutas y ciclo de vida de la ruta | ⏳ Pendiente (BE-10, BE-11) |
+| Motor de rutas (individual y para varios choferes) y ciclo de vida de la ruta | ✅ Implementado (BE-10, BE-11) |
 | Validación de licencias de conducir | ⏳ Pendiente (BE-12) |
-| KPI con metas, alertas y exportación | ⏳ Pendiente (BE-13, BE-14) |
-| Firmware del nodo sensor (`iot-esp32/`) | ⏳ Pendiente (IOT-01) |
+| KPI con metas, alertas, exportaciones e importaciones | ✅ Implementado (BE-13, BE-14) |
+| Firmware del nodo sensor (`iot-esp32/`) | 🔄 Compila; sin probar con hardware (IOT-01) |
 
 El detalle y el orden de trabajo están en [`tasks/README.md`](tasks/README.md), el índice general de tareas de ambos repositorios.
 

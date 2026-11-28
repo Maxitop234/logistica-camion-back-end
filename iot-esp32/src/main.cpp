@@ -2,7 +2,8 @@
 //
 // Cada ciclo: mide la distancia (mediana de 5 muestras) y la batería, la suma
 // a las lecturas pendientes, se conecta por el transporte, envía las
-// pendientes de la más antigua a la más nueva y duerme INTERVALO_SEG. Sin red,
+// pendientes de la más antigua a la más nueva y duerme el intervalo que indique
+// el servidor (INTERVALO_SEG mientras no indique uno). Sin red,
 // las lecturas quedan en NVS y se reenvían en el siguiente ciclo con conexión.
 // El servidor descarta duplicados por `lectura_uuid`, así que reenviar es seguro.
 //
@@ -48,7 +49,8 @@ void setup() {
   iniciarMedicion();
 
   // Se mide antes de encender la radio (menos ruido en el ADC).
-  Lectura nueva;
+  Lectura nueva{};
+  bool autorizado = true;
   nueva.distanciaCm = medirDistanciaCm();
   nueva.bateriaV = medirBateriaV();
   nueva.medidoEn = ahoraEpoch();
@@ -69,17 +71,27 @@ void setup() {
     if (nueva.medidoEn == 0 && relojEnHora()) {
       nueva.medidoEn = ahoraEpoch() - (millis() - medidaEnMs) / 1000;
     }
+    nueva.rssiDbm = transporte.senalDbm();
     cola.agregar(nueva);
-    cola.enviarCon(transporte);
+    autorizado = transporte.autorizar();
+    if (autorizado) {
+      cola.enviarCon(transporte);
+    }
   } else {
     Serial.println("[ciclo] sin conexión: la lectura queda guardada");
     cola.agregar(nueva);
   }
+  // El intervalo del servidor (calibración del sensor) manda sobre el propio.
+  const uint32_t delServidor = transporte.intervaloSeg();
   transporte.apagar();
 
   cola.guardarSiCambio();
   Serial.printf("[cola] lecturas pendientes: %u\n", cola.cantidad());
-  dormir(inicioCiclo, INTERVALO_SEG);
+  uint32_t espera = delServidor > 0 ? delServidor : INTERVALO_SEG;
+  if (!autorizado) {
+    espera = ESPERA_APROBACION_SEG;
+  }
+  dormir(inicioCiclo, espera);
 }
 
 void loop() {

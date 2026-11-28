@@ -24,7 +24,7 @@ erDiagram
     choferes ||--o{ dispositivos_moviles : "usa"
     sectores ||--o{ puntos : "agrupa"
     puntos ||--o| dispositivos : "monitoreado por"
-    dispositivos ||--o{ lecturas_iot : "envía"
+    dispositivos ||--o{ lecturas_puntos : "envía"
     camiones ||--o{ rutas : "ejecuta"
     choferes ||--o{ rutas : "conduce"
     rutas ||--|{ ruta_puntos : "paradas"
@@ -46,7 +46,7 @@ erDiagram
 | `rutas` (`trazado_geom`, `modo_calculo`) | `rutas` | `encoded_polyline` (texto) en lugar de `LineString`; `modo_calculo` = `osrm` o `proximidad` |
 | `paradas_ruta` (`uuid_sincronizacion`) | `ruta_puntos` (`sync_uuid`) | Mismo propósito: idempotencia offline |
 | `telemetria_gps` | `ubicaciones_gps` | Agrega `camion_id`, `precision_m` y `dispositivo_movil_id` |
-| `lecturas_sensor_iot` (`mac_esp32`) | `dispositivos` + `lecturas_iot` | El dispositivo pasa a ser una entidad administrable (kits de sensores) |
+| `lecturas_sensor_iot` (`mac_esp32`) | `dispositivos` + `lecturas_puntos` | El dispositivo pasa a ser una entidad administrable (kits de sensores) |
 | — | `licencias_conducir`, `dispositivos_moviles`, `consumo_comunicaciones`, `metas_kpi`, `alertas` | Nuevas en el diseño vigente |
 
 ## 4. Tablas implementadas ✅
@@ -115,9 +115,7 @@ Los 12 sectores reales (planilla de georreferenciación, cierre de mayo de 2026)
 
 > Las migraciones vacías `2026_10_28_165602_puntos.php` y `2026_10_28_165616_dispositivo.php` se eliminaron en BE-03.
 
-## 5. Tablas pendientes ⏳
-
-### `dispositivos` — sensores IoT (BE-05)
+### `dispositivos` — sensores IoT (BE-05, implementada)
 | Columna | Tipo | Notas |
 |---|---|---|
 | `id` | bigint PK | |
@@ -146,6 +144,8 @@ Los 12 sectores reales (planilla de georreferenciación, cierre de mayo de 2026)
 `lecturas_puntos` agrega `dispositivo_id` (FK null) y `rssi_dbm`; es la única fuente de los KPI. `lecturas_invalidas`: `dispositivo_id`, `punto_id`, `lectura_uuid` (único), `distancia_cm`, `motivo` (`sin_eco`, `zona_ciega`, `fuera_de_rango`, `error_sensor`), `bateria_voltaje`, `rssi_dbm`, `medido_en`. Las lecturas imposibles no cambian el estado del punto.
 
 > Los puntos conservan `sensor_codigo`, `bateria_voltaje` y `ultimo_heartbeat_iot` como reflejo del dispositivo asignado (los leen KPI y mapas); `sensor_token_hash` solo queda para tokens anteriores aún no migrados.
+
+## 5. Tablas pendientes ⏳
 
 ### `rutas` (BE-10)
 `id`, `camion_id` (FK restrict), `chofer_id` (FK restrict), `creada_por_user_id` (FK null), `fecha_programada` (date), `estado` (`planificada`, `en_curso`, `completada`, `cancelada`), `modo_calculo` (`osrm`, `proximidad`), `total_puntos_evaluados`, `puntos_incluidos_count`, `puntos_excluidos_count` (smallint), `distancia_estimada_km` (decimal 6,2), `duracion_estimada_min` (smallint), `encoded_polyline` (text), `hora_inicio_real`, `hora_termino_real` (timestampTz null), `motivo_cancelacion` (text null), `cancelada_en` (timestampTz null), `cancelada_por_admin_id` (FK null → `administradores`), timestamps.

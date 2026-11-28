@@ -8,11 +8,17 @@
 // Sin barra final. Ejemplos: https://<servicio>.onrender.com · http://192.168.1.50
 #define API_URL "https://ejemplo.onrender.com"
 
-// Token propio del sensor, entregado una sola vez al aprobarlo en el panel
-// (ver README, "Obtener el token").
-#define IOT_TOKEN "eco_iot_reemplazar"
+// Códigos de la etiqueta del sensor (php artisan iot:generar-etiquetas). Con
+// ellos el nodo se anuncia, aparece en «Sensores» del panel y, al aprobarlo,
+// retira y guarda solo su token (ver README, "Vinculación").
+#define CODIGO_HARDWARE "ECO-0000"
+#define CODIGO_VINCULACION "XXXX-XXXX-XXXX"
 
-// Segundos entre lecturas: 300 (5 min) en operación; 15 sirve para probar.
+// Alternativa solo para un banco de pruebas: token fijo en vez de los códigos.
+// #define IOT_TOKEN "eco_iot_reemplazar"
+
+// Segundos entre lecturas mientras el servidor no indique el intervalo
+// configurado para el sensor.
 #define INTERVALO_SEG 300
 
 // HTTPS siempre valida el certificado del servidor con las raíces de

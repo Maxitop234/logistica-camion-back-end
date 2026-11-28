@@ -44,7 +44,12 @@ void lecturaAJson(const Lectura& l, char* destino, size_t largo) {
     strftime(iso, sizeof(iso), "%Y-%m-%dT%H:%M:%SZ", &utc);
     snprintf(medido, sizeof(medido), ",\"medido_en\":\"%s\"", iso);
   }
+  char senal[24];
+  senal[0] = '\0';
+  if (l.rssiDbm < 0) {
+    snprintf(senal, sizeof(senal), ",\"rssi_dbm\":%d", l.rssiDbm);
+  }
   snprintf(destino, largo,
-           "{\"distancia_cm\":%s,\"bateria_voltaje\":%s,\"lectura_uuid\":\"%s\"%s}",
-           distancia, bateria, l.uuid, medido);
+           "{\"distancia_cm\":%s,\"bateria_voltaje\":%s,\"lectura_uuid\":\"%s\"%s%s}",
+           distancia, bateria, l.uuid, medido, senal);
 }

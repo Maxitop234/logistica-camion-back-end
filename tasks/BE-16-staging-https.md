@@ -30,7 +30,7 @@ Sin un servidor público no hay datos reales: los teléfonos y los sensores no a
 ## Criterios de aceptación
 - [ ] `https://<dominio>/up` responde 200 con un certificado válido.
 - [ ] Un teléfono con datos móviles inicia sesión en la app contra staging.
-- [ ] `curl -X POST https://<dominio>/api/v1/iot/telemetria` sin token responde 401 (la ruta es alcanzable desde internet).
+- [ ] `curl -X POST https://<dominio>/api/v1/iot/lecturas` sin token responde 401 (la ruta es alcanzable desde internet).
 - [ ] `APP_DEBUG=false`: un error no muestra trazas.
 - [ ] Se restauró un respaldo en un entorno aparte y se anotó cuánto tardó.
 

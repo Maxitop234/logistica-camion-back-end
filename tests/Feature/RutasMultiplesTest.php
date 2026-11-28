@@ -155,6 +155,17 @@ it('la base de datos impide el mismo punto en dos rutas activas del día', funct
     expect(RutaPunto::where('punto_id', $punto->id)->count())->toBe(3);
 });
 
+it('no permite fechas pasadas', function () {
+    Punto::factory()->create();
+    $pareja = pareja();
+
+    $this->postJson('/api/v1/rutas/generar', [...$pareja, 'fecha_programada' => '2026-11-27'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.fecha_programada.0', 'La fecha de la ruta no puede ser pasada.');
+    $this->postJson('/api/v1/rutas/multiples/previsualizar', ['fecha_programada' => '2026-11-27', 'max_puntos' => 5, 'asignaciones' => [$pareja]])->assertUnprocessable();
+    $this->postJson('/api/v1/rutas/multiples', ['fecha_programada' => '2026-11-27', 'rutas' => [[...$pareja, 'punto_ids' => [1]]]])->assertUnprocessable();
+});
+
 it('mantiene las reglas de parejas y de rutas activas', function () {
     Punto::factory()->count(2)->create();
     $una = pareja();

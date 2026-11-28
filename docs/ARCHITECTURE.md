@@ -62,7 +62,7 @@ flowchart LR
 | Base de datos | PostgreSQL 18 + PostGIS 3.6 (`postgis/postgis:18-3.6-alpine` en Sail y CI) / RDS + PostGIS | ✅ |
 | Motor de ruteo | OSRM (`osrm/osrm-backend`) con extracto OSM recortado a Temuco–Padre Las Casas | ⏳ Pendiente (BE-10) |
 | Panel admin y app chofer | Flutter (repo hermano) | 🟡 Parcial; vistas simuladas por reemplazar |
-| Firmware del nodo | ESP32 DevKit + sensor ultrasónico, PlatformIO | ⏳ Pendiente (IOT-01) |
+| Firmware del nodo | ESP32 DevKit + sensor ultrasónico, PlatformIO | 🔄 Compila; sin probar con hardware (IOT-01) |
 
 ## 3. Componentes del back-end
 
@@ -73,8 +73,8 @@ flowchart LR
 | Flota | CRUD de camiones y choferes, asignación chofer ↔ camión | `CamionController`, `ChoferController` | ✅ | — |
 | Licencias | Documento de licencia, vencimiento, verificación y regla clase ↔ camión | `app/Services/Licencias/` | ⏳ | BE-12 |
 | Puntos y sectores | Puntos georreferenciados, sector y día de recolección, estado de llenado | `PuntoController`, `SectorController` | ⏳ | BE-03, BE-04 |
-| Sensores IoT | Registro de kits, token por dispositivo, batería, heartbeat | `DispositivoController` | ⏳ | BE-05 |
-| Ingesta IoT | `POST /iot/lecturas`, cálculo de porcentaje y estado | `app/Services/Iot/ProcesadorDeTelemetria` | ⏳ | BE-06 |
+| Sensores IoT | Vinculación con el código de la etiqueta, token por dispositivo (tabla `dispositivos`), calibración, batería, señal y alertas | `DispositivoController`, `VinculacionIotController`, `app/Services/Iot/` | ✅ | BE-05 |
+| Ingesta IoT | `POST /iot/lecturas`, validación, cálculo de porcentaje y estado; tablas `lecturas_puntos` y `lecturas_invalidas` | `IotLecturaController`, `app/Services/Iot/RecepcionDeLecturas` | ✅ | BE-06 |
 | GPS | Ping del teléfono, flota en vivo, traza histórica | `GpsController` | ⏳ | BE-07 |
 | Administración de GPS | Estado de cada teléfono rastreador: último ping, precisión, batería, permisos | `DispositivoMovilController` | ⏳ | BE-08 |
 | Comunicaciones | Peticiones y bytes por dispositivo y día, señal, estimación mensual | middleware `RegistrarConsumo` | ⏳ | BE-09 |

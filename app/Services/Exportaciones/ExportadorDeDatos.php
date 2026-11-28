@@ -60,7 +60,8 @@ class ExportadorDeDatos
             $fin->format('Y-m-d'),
         );
         $periodo = [$inicio->format('d-m-Y'), $fin->format('d-m-Y')];
-        $generado = DiaDeNegocio::ahora()->format('d-m-Y H:i');
+        $generado = DiaDeNegocio::ahora()->format('d-m-Y H:i')
+            .(config('app.demo_mode') ? ' · datos de ejemplo' : '');
 
         return match ($formato) {
             'pdf' => ['contenido' => $this->pdf($tablas, $dashboard, $periodo, $generado), 'nombre' => "{$base}.pdf", 'tipo' => 'application/pdf'],

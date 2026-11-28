@@ -23,6 +23,16 @@ class Transporte {
   // Devuelve false si no hay conexión (las lecturas quedan pendientes).
   virtual bool conectar() = 0;
 
+  // Deja lista la credencial del sensor (la retira tras la aprobación del
+  // administrador). Si devuelve false, las lecturas quedan pendientes.
+  virtual bool autorizar() { return true; }
+
+  // Señal actual en dBm (0 = no se conoce). Solo tras conectar().
+  virtual int16_t senalDbm() const { return 0; }
+
+  // Intervalo de lectura que indicó el servidor (0 = todavía ninguno).
+  virtual uint32_t intervaloSeg() const { return 0; }
+
   // Entrega una lectura a la API. Solo se llama tras un conectar() exitoso.
   virtual ResultadoEnvio enviar(const Lectura& lectura) = 0;
 

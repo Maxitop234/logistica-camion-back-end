@@ -8,6 +8,8 @@
 | Depende de | BE-03 |
 | Origen | Sección de administración de los kits de sensores; ADR-0012 |
 
+> **Nota de vigencia (2026-11-28).** Esto ya está implementado de otra forma que la descrita abajo; manda el código y `docs/API.md` §4.3 y §4.4: tabla `dispositivos` (más `codigos_vinculacion` y `lecturas_invalidas`), vinculación con el código de la etiqueta en vez de crear el dispositivo con un token manual, lecturas en `POST /api/v1/iot/lecturas` (no `/iot/telemetria`) guardadas en `lecturas_puntos`, y servicios `VinculacionDeDispositivos` y `RecepcionDeLecturas`. No hay lotes ni foto de instalación. El estado de la ficha no se ha cambiado.
+
 ## Objetivo
 El administrador registra cada kit (ESP32 + sensor), lo asocia a un punto, obtiene su token y ve su estado (batería, última lectura, señal).
 
