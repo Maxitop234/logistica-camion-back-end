@@ -154,6 +154,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('rutas', [RutaController::class, 'index']);
         Route::post('rutas/generar', [RutaController::class, 'generar']);
+        Route::get('rutas/multiples/disponibles', [RutasMultiplesController::class, 'disponibles']);
         Route::post('rutas/multiples/previsualizar', [RutasMultiplesController::class, 'previsualizar']);
         Route::post('rutas/multiples', [RutasMultiplesController::class, 'store']);
         Route::post('rutas/{ruta}/cancelar', [RutaController::class, 'cancelar']);

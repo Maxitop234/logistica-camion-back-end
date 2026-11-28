@@ -118,7 +118,7 @@ class CreadorDeRutas
                 // Bloqueo en orden fijo (camiones, choferes, puntos) y reglas verificadas de nuevo.
                 Camion::whereIn('id', array_map(fn (array $p): int => $p['camion']->id, $planes))->orderBy('id')->lockForUpdate()->get();
                 Chofer::whereIn('id', array_map(fn (array $p): int => $p['chofer']->id, $planes))->orderBy('id')->lockForUpdate()->get();
-                Punto::whereIn('id', $puntoIds)->orderBy('id')->lockForUpdate()->get();
+                $bloqueados = Punto::whereIn('id', $puntoIds)->orderBy('id')->lockForUpdate()->get();
 
                 foreach ($planes as $plan) {
                     $this->validarPareja($plan['chofer'], $plan['camion']->refresh());
@@ -128,6 +128,11 @@ class CreadorDeRutas
                 }
                 if ($this->puntosTomados($fecha)->intersect($puntoIds)->isNotEmpty()) {
                     throw new RutaNoDisponible(self::PUNTO_TOMADO, 409);
+                }
+                // Pudo desactivarse o bajar de nivel mientras se calculaba el recorrido.
+                $sinNivel = $bloqueados->reject->listoParaRecolectar();
+                if ($sinNivel->isNotEmpty()) {
+                    throw new RutaNoDisponible('Ya no están en Alto o Lleno: '.$sinNivel->take(5)->pluck('nombre')->implode(', ').'. Vuelve a generar.', 409);
                 }
 
                 $rutas = [];

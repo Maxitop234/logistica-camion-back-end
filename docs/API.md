@@ -485,9 +485,11 @@ KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin regis
 
 ## Rutas para varios choferes
 
-`POST /rutas/multiples/previsualizar` (administrador): `{ "fecha_programada", "max_puntos", "asignaciones": [{ "chofer_id", "camion_id" }] }`. No crea nada: devuelve `rutas` (puntos por chofer, agrupados por cercanía, llenos primero) y `sin_asignar`.
+`GET /rutas/multiples/disponibles?fecha_programada=AAAA-MM-DD` (administrador): `{data: {activos, alto, lleno, en_otra_ruta, puntos: [{id, nombre, latitud, longitud, estado_llenado, porcentaje_llenado}]}}`. `puntos` son los Alto y Lleno que no están en una ruta activa de esa fecha. El panel los reparte entre los choferes elegidos.
 
-`POST /rutas/multiples`: `{ "fecha_programada", "rutas": [{ "chofer_id", "camion_id", "punto_ids": [] }] }`. Crea todas o ninguna; `409` si un punto ya quedó en otra ruta.
+`POST /rutas/multiples/previsualizar`: mismo cuerpo que la creación; no crea nada y devuelve por ruta `chofer_id`, `punto_ids` en orden de visita, `distancia_km`, `duracion_min`, `encoded_polyline` y `fuente` (`osrm` o respaldo local).
+
+`POST /rutas/multiples`: `{ "fecha_programada", "rutas": [{ "chofer_id", "camion_id", "punto_ids": [] }] }`. Cada camión debe estar asignado a su chofer. Crea todas o ninguna; `409` con un mensaje si un punto ya quedó en otra ruta o dejó de estar en Alto o Lleno.
 
 **Un punto nunca está en dos rutas planificadas o en curso de la misma fecha**: la generación individual y la múltiple excluyen los ya asignados, verifican dentro de una transacción con bloqueo y la base lo impone con un índice único (`ruta_puntos.fecha_activa`, mantenida por triggers).
 

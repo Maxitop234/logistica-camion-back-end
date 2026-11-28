@@ -7,7 +7,6 @@ use App\Models\Punto;
 use App\Models\Ruta;
 use App\Models\RutaPunto;
 use App\Models\User;
-use App\Services\Rutas\RepartidorDePuntos;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\DB;
@@ -51,45 +50,76 @@ function rutaCon(Punto $punto, string $fecha = '2026-11-28', string $estado = Ru
     return $ruta;
 }
 
-it('reparte por zonas compactas, prioriza los llenos y deja el excedente sin ruta', function () {
-    dosZonas();
-    $lleno = Punto::factory()->lleno()->create(['latitud' => -38.7105, 'longitud' => -72.60]);
+it('informa cuántos puntos hay y cuáles se pueden repartir en la fecha', function () {
+    [$tomado] = Punto::factory()->lleno()->count(2)->create()->all();
+    Punto::factory()->create(['estado_llenado' => 'alto', 'porcentaje_llenado' => 80]);
+    Punto::factory()->create(['estado_llenado' => 'medio', 'porcentaje_llenado' => 50]);
+    rutaCon($tomado);
 
-    $reparto = app(RepartidorDePuntos::class)->repartir(Punto::all(), 2, 4);
-    expect(collect($reparto['grupos'])->flatten())->toHaveCount(8)->and($reparto['sin_asignar'])->toHaveCount(1);
-
-    // Con cupo holgado cada chofer se queda en su zona.
-    $reparto = app(RepartidorDePuntos::class)->repartir(Punto::all(), 2, 5);
-
-    expect($reparto['sin_asignar'])->toBeEmpty()
-        ->and(collect($reparto['grupos'])->flatten()->pluck('id'))->toContain($lleno->id);
-    foreach ($reparto['grupos'] as $grupo) {
-        $latitudes = collect($grupo)->map(fn (Punto $p): float => (float) $p->latitud);
-        expect(count($grupo))->toBeGreaterThanOrEqual(3)->toBeLessThanOrEqual(5)
-            ->and($latitudes->max() - $latitudes->min())->toBeLessThan(0.02);
-    }
+    $this->getJson('/api/v1/rutas/multiples/disponibles?fecha_programada=2026-11-28')
+        ->assertOk()
+        ->assertJsonPath('data.activos', 4)
+        ->assertJsonPath('data.lleno', 2)
+        ->assertJsonPath('data.alto', 1)
+        ->assertJsonPath('data.en_otra_ruta', 1)
+        ->assertJsonCount(2, 'data.puntos');
 });
 
 it('previsualiza sin crear nada y crea una ruta por chofer al confirmar', function () {
     dosZonas();
-    $asignaciones = [pareja(), pareja()];
+    $puntos = Punto::orderBy('id')->pluck('id');
+    $solicitud = [
+        'fecha_programada' => '2026-11-28',
+        'rutas' => [
+            [...pareja(), 'punto_ids' => $puntos->take(4)->values()->all()],
+            [...pareja(), 'punto_ids' => $puntos->skip(4)->values()->all()],
+        ],
+    ];
 
-    $vista = $this->postJson('/api/v1/rutas/multiples/previsualizar', [
-        'fecha_programada' => '2026-11-28', 'max_puntos' => 3, 'asignaciones' => $asignaciones,
-    ])->assertOk()->assertJsonCount(2, 'data.rutas')->assertJsonCount(2, 'data.sin_asignar')->json('data.rutas');
-    expect(Ruta::count())->toBe(0);
+    $vista = $this->postJson('/api/v1/rutas/multiples/previsualizar', $solicitud)
+        ->assertOk()->assertJsonCount(2, 'data.rutas')->json('data.rutas');
+    expect(Ruta::count())->toBe(0)
+        ->and($vista[0]['punto_ids'])->toHaveCount(4)
+        ->and($vista[0]['distancia_km'])->toBeGreaterThan(0)
+        ->and($vista[0]['duracion_min'])->toBeGreaterThan(0)
+        ->and($vista[0]['encoded_polyline'])->not->toBeEmpty();
+
+    $this->postJson('/api/v1/rutas/multiples', $solicitud)->assertCreated()->assertJsonCount(2, 'data');
+
+    expect(Ruta::count())->toBe(2)
+        ->and(RutaPunto::distinct()->count('punto_id'))->toBe(8)
+        ->and((int) Ruta::sum('puntos_excluidos_count'))->toBe(0);
+});
+
+it('al confirmar rechaza un punto que ya tomó otra ruta o que dejó de estar listo', function () {
+    [$tomado, $bajado, $libre] = Punto::factory()->count(3)->create()->all();
+    rutaCon($tomado);
+    $bajado->update(['estado_llenado' => 'bajo', 'porcentaje_llenado' => 20]);
+
+    foreach ([$tomado, $bajado] as $punto) {
+        $this->postJson('/api/v1/rutas/multiples', [
+            'fecha_programada' => '2026-11-28',
+            'rutas' => [[...pareja(), 'punto_ids' => [$libre->id]], [...pareja(), 'punto_ids' => [$punto->id]]],
+        ])->assertStatus(409)
+            ->assertJsonPath('message', fn (string $m): bool => str_contains($m, $punto->nombre));
+    }
+
+    expect(RutaPunto::where('punto_id', $libre->id)->exists())->toBeFalse();
+});
+
+it('exige que cada chofer tenga asignado el camión', function () {
+    $punto = Punto::factory()->create();
 
     $this->postJson('/api/v1/rutas/multiples', [
         'fecha_programada' => '2026-11-28',
-        'rutas' => array_map(fn (array $r): array => [
-            'chofer_id' => $r['chofer_id'], 'camion_id' => $r['camion_id'], 'punto_ids' => array_column($r['puntos'], 'id'),
-        ], $vista),
-    ])->assertCreated()->assertJsonCount(2, 'data');
+        'rutas' => [[
+            'chofer_id' => Chofer::factory()->create()->id,
+            'camion_id' => Camion::factory()->create(['chofer_actual_id' => null])->id,
+            'punto_ids' => [$punto->id],
+        ]],
+    ])->assertUnprocessable();
 
-    expect(Ruta::count())->toBe(2)
-        ->and(RutaPunto::count())->toBe(6)
-        ->and(RutaPunto::distinct()->count('punto_id'))->toBe(6)
-        ->and((int) Ruta::sum('puntos_excluidos_count'))->toBe(0);
+    expect(Ruta::count())->toBe(0);
 });
 
 it('rechaza el mismo punto en dos rutas de una misma solicitud', function () {
@@ -162,25 +192,26 @@ it('no permite fechas pasadas', function () {
     $this->postJson('/api/v1/rutas/generar', [...$pareja, 'fecha_programada' => '2026-11-27'])
         ->assertUnprocessable()
         ->assertJsonPath('errors.fecha_programada.0', 'La fecha de la ruta no puede ser pasada.');
-    $this->postJson('/api/v1/rutas/multiples/previsualizar', ['fecha_programada' => '2026-11-27', 'max_puntos' => 5, 'asignaciones' => [$pareja]])->assertUnprocessable();
+    $this->getJson('/api/v1/rutas/multiples/disponibles?fecha_programada=2026-11-27')->assertUnprocessable();
     $this->postJson('/api/v1/rutas/multiples', ['fecha_programada' => '2026-11-27', 'rutas' => [[...$pareja, 'punto_ids' => [1]]]])->assertUnprocessable();
 });
 
 it('mantiene las reglas de parejas y de rutas activas', function () {
-    Punto::factory()->count(2)->create();
+    $punto = Punto::factory()->count(2)->create()->last();
     $una = pareja();
     $otra = pareja();
 
     $this->postJson('/api/v1/rutas/multiples/previsualizar', [
-        'fecha_programada' => '2026-11-28', 'max_puntos' => 5,
-        'asignaciones' => [['chofer_id' => $una['chofer_id'], 'camion_id' => $otra['camion_id']]],
+        'fecha_programada' => '2026-11-28',
+        'rutas' => [['chofer_id' => $una['chofer_id'], 'camion_id' => $otra['camion_id'], 'punto_ids' => [$punto->id]]],
     ])->assertUnprocessable();
 
     $this->postJson('/api/v1/rutas/generar', [...$una, 'fecha_programada' => '2026-11-28'])->assertCreated();
     $this->postJson('/api/v1/rutas/multiples/previsualizar', [
-        'fecha_programada' => '2026-11-29', 'max_puntos' => 5, 'asignaciones' => [$una],
+        'fecha_programada' => '2026-11-29', 'rutas' => [[...$una, 'punto_ids' => [$punto->id]]],
     ])->assertUnprocessable();
 
     Sanctum::actingAs(User::factory()->create(['role' => 'chofer']));
+    $this->getJson('/api/v1/rutas/multiples/disponibles?fecha_programada=2026-11-28')->assertForbidden();
     $this->postJson('/api/v1/rutas/multiples', [])->assertForbidden();
 });
