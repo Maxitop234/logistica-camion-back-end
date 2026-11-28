@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\ChoferController;
 use App\Http\Controllers\Api\V1\CuentaController;
 use App\Http\Controllers\Api\V1\DesvioController;
 use App\Http\Controllers\Api\V1\DispositivoController;
+use App\Http\Controllers\Api\V1\ExportacionController;
 use App\Http\Controllers\Api\V1\GeocodificacionController;
 use App\Http\Controllers\Api\V1\GpsController;
 use App\Http\Controllers\Api\V1\IotLecturaController;
@@ -156,6 +157,7 @@ Route::prefix('v1')->group(function () {
         Route::get('kpis/parametros', [KpiController::class, 'parametros']);
         Route::put('kpis/parametros', [KpiController::class, 'actualizarParametros']);
         Route::get('kpis/exportar', [KpiController::class, 'exportar']);
+        Route::get('exportaciones', ExportacionController::class)->middleware('throttle:20,1');
 
         Route::get('choferes/{chofer}/licencia/archivo', [LicenciaChoferController::class, 'archivoPorAdmin']);
         Route::post('choferes/{chofer}/licencia/verificar', [LicenciaChoferController::class, 'verificar']);

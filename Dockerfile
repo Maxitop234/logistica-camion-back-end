@@ -10,7 +10,8 @@ RUN composer install --no-dev --no-interaction --no-progress --no-scripts \
 FROM php:8.5-cli-alpine
 COPY --from=ghcr.io/mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
 # pdo_pgsql: PostgreSQL · gd: imágenes en los PDF (dompdf) · intl: formato de números y fechas
-RUN install-php-extensions pdo_pgsql gd intl
+# zip: exportaciones a Excel y CSV comprimido (openspout)
+RUN install-php-extensions pdo_pgsql gd intl zip
 
 WORKDIR /var/www/html
 COPY . .

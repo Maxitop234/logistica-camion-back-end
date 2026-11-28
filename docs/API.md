@@ -469,3 +469,7 @@ Cada cambio de condición o costo queda en `camion_arriendos` con vigencia desde
 `GET /camiones/{camion}/cargas-combustible` (administrador): últimas 100 cargas.
 
 KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin registros estiman con los parámetros de referencia; KPI-11 usa el precio real promedio; KPI-12 es el rendimiento real (km GPS ÷ litros cargados).
+
+## Exportaciones
+
+`GET /exportaciones` (administrador): `conjuntos` (separados por coma: `choferes, camiones, puntos, rutas, recolecciones, lecturas, combustible, desvios, contenedores, rendimiento_choferes, rendimiento_camiones, kpis`), `formato` (`pdf|xlsx|csv`), `fecha_inicio`, `fecha_fin` (`Y-m-d`) y `kpis` opcional (`KPI-01,…`; vacío = todos). El archivo incluye período y fecha de generación; con varias tablas en CSV entrega un `.zip`. Choferes, camiones y puntos son la foto actual; el resto se filtra por período. No incluye RUT ni teléfonos. El PDF muestra hasta 500 filas por tabla. Excel requiere la extensión `zip` de PHP.
