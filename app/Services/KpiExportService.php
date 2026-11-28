@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CeldaSegura;
 use App\Support\DiaDeNegocio;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -57,7 +58,7 @@ class KpiExportService
         }
 
         $escapar = static function (mixed $celda): string {
-            $s = (string) $celda;
+            $s = CeldaSegura::texto($celda);
 
             return preg_match('/[;"\r\n]/', $s) ? '"'.str_replace('"', '""', $s).'"' : $s;
         };

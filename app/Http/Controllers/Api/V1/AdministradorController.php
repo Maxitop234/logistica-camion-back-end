@@ -40,7 +40,7 @@ class AdministradorController extends Controller
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'cargo' => ['nullable', 'string', 'max:255'],
             'telefono' => ['nullable', 'string', 'max:20'],
-            'password_actual' => ['required', 'string'],
+            'password_actual' => ['required', 'string', 'max:200'],
         ]);
 
         if ($falla = $this->confirmarPropia($request, $datos['password_actual'])) {
@@ -149,7 +149,7 @@ class AdministradorController extends Controller
      */
     private function validarAccion(Request $request, Administrador $administrador): ?JsonResponse
     {
-        $request->validate(['password_actual' => ['required', 'string']]);
+        $request->validate(['password_actual' => ['required', 'string', 'max:200']]);
 
         if ($falla = $this->confirmarPropia($request, (string) $request->input('password_actual'))) {
             return $falla;

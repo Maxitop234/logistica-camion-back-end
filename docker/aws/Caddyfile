@@ -6,7 +6,12 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
+		# Mínima para no romper el build web de Flutter (usa scripts y WASM propios y de gstatic).
+		Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
 		-Server
+		-X-Powered-By
 	}
 }
 
@@ -18,7 +23,6 @@
 
 {$PANEL_HOST} {
 	import seguridad
-	header X-Frame-Options "DENY"
 	encode zstd gzip
 	root * /srv/panel
 

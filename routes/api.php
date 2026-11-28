@@ -22,17 +22,17 @@ use App\Http\Controllers\Api\V1\RutaController;
 use App\Http\Controllers\Api\V1\SectorController;
 use App\Http\Controllers\Api\V1\SolicitudPuntoController;
 use App\Http\Controllers\Api\V1\VinculacionIotController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+// Los ids son numéricos: cualquier otra cosa responde 404 sin llegar a la base.
+foreach (['administrador', 'camion', 'chofer', 'desvio', 'dispositivo', 'notificacion', 'punto', 'ruta', 'sector', 'solicitud'] as $parametro) {
+    Route::pattern($parametro, '[0-9]{1,18}');
+}
 
 Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
         Route::get('opciones', [AuthController::class, 'opciones']);
-        Route::post('login', [AuthController::class, 'login']);
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
         Route::post('dos-pasos/desafio', [AuthController::class, 'desafioDosPasos']);
 
         // Recuperación por correo (opcional, solo administradores; 404 si no está configurada).

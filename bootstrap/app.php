@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\ErroresDeApi;
+use App\Http\Middleware\CabecerasDeSeguridad;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\ExigeCambioDePassword;
@@ -21,6 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Detrás del balanceador de Render/AWS: respeta X-Forwarded-* para generar URLs https.
         $middleware->trustProxies(at: '*');
+
+        $middleware->throttleApi();
+        $middleware->api(append: [CabecerasDeSeguridad::class]);
 
         $middleware->alias([
             'role' => EnsureUserHasRole::class,

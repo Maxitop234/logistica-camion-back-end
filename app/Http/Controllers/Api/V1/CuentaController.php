@@ -31,7 +31,7 @@ class CuentaController extends Controller
         }
 
         $datos = $request->validate([
-            'password_actual' => ['required', 'string'],
+            'password_actual' => ['required', 'string', 'max:200'],
             'password' => ['required', 'string', 'confirmed', new ContrasenaSegura],
         ]);
 
@@ -124,7 +124,7 @@ class CuentaController extends Controller
             return response()->json(['message' => GestorDeCuentas::MENSAJE_DEMO], 403);
         }
 
-        $datos = $request->validate(['password_actual' => ['required', 'string']]);
+        $datos = $request->validate(['password_actual' => ['required', 'string', 'max:200']]);
 
         if (! Hash::check($datos['password_actual'], $user->password)) {
             return response()->json([

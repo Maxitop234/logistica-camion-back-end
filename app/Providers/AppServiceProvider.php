@@ -29,6 +29,12 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
+        // Tope general por usuario (o IP sin sesión); el panel consulta cada pocos segundos.
+        RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(600)->by('api:'.($request->user()->id ?? $request->ip())));
+
+        // Además del límite por correo del login: frena probar muchas cuentas desde una IP.
+        RateLimiter::for('login', fn (Request $request): Limit => Limit::perMinute(30)->by('login:'.$request->ip()));
+
         // Recuperación por correo: por IP y por correo, para no usarla como bomba de correos ni adivinar tokens.
         RateLimiter::for('recuperacion-password', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),
