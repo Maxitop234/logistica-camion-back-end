@@ -29,6 +29,7 @@ class UpdateCamionRequest extends FormRequest
             'capacidad_kg' => ['sometimes', 'numeric', 'gt:0', 'max:999999.99'],
             'rendimiento_km_l' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'max:50'],
             'costo_arriendo_diario' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10000000'],
+            'arrendado' => ['sometimes', 'boolean'],
             'estado_operativo' => ['sometimes', Rule::in(['disponible', 'en_ruta', 'mantenimiento', 'inactivo'])],
             'chofer_actual_id' => [
                 'sometimes', 'nullable', 'integer', 'exists:choferes,id',

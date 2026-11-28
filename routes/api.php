@@ -103,6 +103,7 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::middleware(['auth:sanctum', 'active', 'cambio', 'role:administrador'])->group(function () {
+        Route::patch('camiones/masivo', [CamionController::class, 'actualizarEnMasa']);
         Route::apiResource('camiones', CamionController::class)->parameters(['camiones' => 'camion']);
         Route::apiResource('choferes', ChoferController::class)->parameters(['choferes' => 'chofer']);
         Route::post('choferes/{chofer}/reactivar', [ChoferController::class, 'reactivar']);

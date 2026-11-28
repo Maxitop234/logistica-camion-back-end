@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Camion;
+use App\Models\CamionArriendo;
 use App\Models\LecturaPunto;
 use App\Models\ParametroOperativo;
 use App\Models\ProyeccionFlota;
@@ -92,24 +93,67 @@ class KpiCalculatorService
     }
 
     /**
-     * Días del período en los que el camión perteneció a la flota arrendada
-     * (acotado por fecha de creación y baja, independientemente de si salió a ruta).
+     * Días del período en que el camión estuvo arrendado y su costo, usando la
+     * condición vigente en cada fecha. Los días como camión propio no cuentan.
+     *
+     * @return array{dias: int, costo: float, usa_referencia: bool}
      */
-    public function diasArrendadosEnPeriodo(Camion $camion, Carbon $inicioDia, Carbon $finDia): int
+    public function arriendoEnPeriodo(Camion $camion, Carbon $inicioDia, Carbon $finDia, float $referenciaDiaria): array
+    {
+        $resumen = ['dias' => 0, 'costo' => 0.0, 'usa_referencia' => false];
+        $diasEnFlota = $this->diasEnFlota($camion, $inicioDia, $finDia);
+        if ($diasEnFlota === 0) {
+            return $resumen;
+        }
+
+        $dia = $this->primerDiaEnFlota($camion, $inicioDia);
+        for ($i = 0; $i < $diasEnFlota; $i++, $dia->addDay()) {
+            $condicion = $this->condicionDeArriendo($camion, $dia->format('Y-m-d'));
+            if (! $condicion['arrendado']) {
+                continue;
+            }
+            $resumen['dias']++;
+            $resumen['costo'] += $condicion['costo'] ?? $referenciaDiaria;
+            $resumen['usa_referencia'] = $resumen['usa_referencia'] || $condicion['costo'] === null;
+        }
+
+        return $resumen;
+    }
+
+    /**
+     * @return array{arrendado: bool, costo: int|null}
+     */
+    private function condicionDeArriendo(Camion $camion, string $dia): array
+    {
+        $periodo = $camion->arriendos->first(fn (CamionArriendo $a): bool => $a->cubre($dia));
+
+        return $periodo === null
+            ? ['arrendado' => (bool) $camion->arrendado, 'costo' => $camion->costo_arriendo_diario]
+            : ['arrendado' => $periodo->arrendado, 'costo' => $periodo->costo_diario];
+    }
+
+    private function primerDiaEnFlota(Camion $camion, Carbon $inicioDia): Carbon
+    {
+        $inicioPeriodo = $inicioDia->copy()->startOfDay();
+        $alta = $camion->created_at instanceof CarbonInterface
+            ? Carbon::instance($camion->created_at)->startOfDay()
+            : $inicioPeriodo;
+
+        return $alta->greaterThan($inicioPeriodo) ? $alta : $inicioPeriodo;
+    }
+
+    /**
+     * Días del período en los que el camión perteneció a la flota (arrendado o
+     * propio), acotado por fecha de creación y baja, salga o no a ruta.
+     */
+    private function diasEnFlota(Camion $camion, Carbon $inicioDia, Carbon $finDia): int
     {
         if ($camion->estado_operativo === 'inactivo' && ! $camion->desactivado_en instanceof CarbonInterface) {
             return 0;
         }
 
-        $inicioPeriodo = $inicioDia->copy()->startOfDay();
+        $desde = $this->primerDiaEnFlota($camion, $inicioDia);
         $finPeriodo = $finDia->copy()->startOfDay();
-
-        $desde = $camion->created_at instanceof CarbonInterface
-            ? $camion->created_at->toMutable()->startOfDay()
-            : $inicioPeriodo->copy();
-        if ($desde->lessThan($inicioPeriodo)) {
-            $desde = $inicioPeriodo->copy();
-        }
 
         $hasta = $finPeriodo->copy();
         if ($camion->desactivado_en instanceof CarbonInterface) {
@@ -131,12 +175,13 @@ class KpiCalculatorService
      */
     private function cargarContextoPeriodo(Carbon $inicioDia, Carbon $finDia): array
     {
-        $camiones = Camion::query()->with('choferActual')->get();
+        $camiones = Camion::query()->with(['choferActual', 'arriendos'])->get();
+        $arriendoRef = (float) ParametroOperativo::catalogoResuelto()[ParametroOperativo::ARRIENDO_REFERENCIA_DIARIO]['valor'];
 
         $rutas = Ruta::query()
             ->whereBetween('fecha_programada', [$inicioDia->format('Y-m-d'), $finDia->format('Y-m-d')])
             ->whereIn('estado', [Ruta::ESTADO_EN_CURSO, Ruta::ESTADO_COMPLETADA])
-            ->with(['camion', 'chofer', 'paradas.punto'])
+            ->with(['camion.arriendos', 'chofer', 'paradas.punto'])
             ->orderBy('fecha_programada')
             ->get();
 
@@ -158,11 +203,13 @@ class KpiCalculatorService
             ->get()
             ->groupBy('punto_id');
 
-        $diasArrendadosPorCamion = [];
+        $diasEnFlota = [];
+        $arriendos = [];
         foreach ($camiones as $camion) {
-            $dias = $this->diasArrendadosEnPeriodo($camion, $inicioDia, $finDia);
+            $dias = $this->diasEnFlota($camion, $inicioDia, $finDia);
             if ($dias > 0) {
-                $diasArrendadosPorCamion[$camion->id] = $dias;
+                $diasEnFlota[$camion->id] = $dias;
+                $arriendos[$camion->id] = $this->arriendoEnPeriodo($camion, $inicioDia, $finDia, $arriendoRef);
             }
         }
 
@@ -170,7 +217,8 @@ class KpiCalculatorService
             'inicio' => $inicioDia,
             'fin' => $finDia,
             'camiones' => $camiones,
-            'dias_arrendados' => $diasArrendadosPorCamion,
+            'dias_en_flota' => $diasEnFlota,
+            'arriendos' => $arriendos,
             'rutas' => $rutas,
             'pings_por_ruta' => $pingsPorRuta,
             'puntos' => $puntos,
@@ -1827,7 +1875,6 @@ class KpiCalculatorService
     {
         $precioCombustible = (float) $params[ParametroOperativo::PRECIO_COMBUSTIBLE_LITRO]['valor'];
         $rendRef = (float) $params[ParametroOperativo::RENDIMIENTO_REFERENCIA_KM_L]['valor'];
-        $arriendoRef = (float) $params[ParametroOperativo::ARRIENDO_REFERENCIA_DIARIO]['valor'];
 
         $rutasPorCamion = $ctx['rutas']->groupBy('camion_id');
         $porCamion = [];
@@ -1840,17 +1887,16 @@ class KpiCalculatorService
         $usoArriendoRef = false;
 
         foreach ($ctx['camiones'] as $camion) {
-            $diasArrendados = $ctx['dias_arrendados'][$camion->id] ?? 0;
-            if ($diasArrendados <= 0) {
+            if (! isset($ctx['dias_en_flota'][$camion->id])) {
                 continue;
             }
+            // Un camión propio suma combustible y puntos, pero no arriendo.
+            $arriendo = $ctx['arriendos'][$camion->id];
+            $diasArrendados = $arriendo['dias'];
             $diasArrendadosTotales += $diasArrendados;
 
             $rend = $camion->rendimiento_km_l !== null ? (float) $camion->rendimiento_km_l : $rendRef;
-            $arriendoDiario = $camion->costo_arriendo_diario !== null ? (float) $camion->costo_arriendo_diario : $arriendoRef;
-            if ($camion->costo_arriendo_diario === null) {
-                $usoArriendoRef = true;
-            }
+            $usoArriendoRef = $usoArriendoRef || $arriendo['usa_referencia'];
 
             /** @var Collection<int, Ruta> $rutasCamion */
             $rutasCamion = $rutasPorCamion->get($camion->id) ?? collect();
@@ -1870,7 +1916,7 @@ class KpiCalculatorService
             }
 
             $comb = ($kmCamion * $precioCombustible) / max(0.1, $rend);
-            $arr = $arriendoDiario * $diasArrendados;
+            $arr = $arriendo['costo'];
 
             $costoCombustibleTotal += $comb;
             $costoArriendoTotal += $arr;
@@ -1966,7 +2012,7 @@ class KpiCalculatorService
         $porCamion = [];
 
         foreach ($ctx['camiones'] as $camion) {
-            $diasArrend = $ctx['dias_arrendados'][$camion->id] ?? 0;
+            $diasArrend = $ctx['arriendos'][$camion->id]['dias'] ?? 0;
             if ($diasArrend <= 0) {
                 continue;
             }
@@ -2626,7 +2672,11 @@ class KpiCalculatorService
         foreach ($ctx['rutas'] as $r) {
             $k = $this->claveCubo($r->fecha_programada, $agrupacion);
             $rend = ($r->camion && $r->camion->rendimiento_km_l !== null) ? (float) $r->camion->rendimiento_km_l : $rendRef;
-            $arr = ($r->camion && $r->camion->costo_arriendo_diario !== null) ? (float) $r->camion->costo_arriendo_diario : $arriendoRef;
+            $arr = 0.0;
+            if ($r->camion !== null) {
+                $condicion = $this->condicionDeArriendo($r->camion, $r->fecha_programada->format('Y-m-d'));
+                $arr = $condicion['arrendado'] ? (float) ($condicion['costo'] ?? $arriendoRef) : 0.0;
+            }
             $pts = $r->paradas->where('estado_parada', RutaPunto::ESTADO_RECOLECTADO)->count();
             $cubos[$k] ??= ['costo' => 0.0, 'pts' => 0];
             $cubos[$k]['costo'] += ($this->kmDeRuta($r) * $precioComb / max(0.1, $rend)) + $arr;

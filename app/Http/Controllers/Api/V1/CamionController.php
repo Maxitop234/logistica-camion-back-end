@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Camion\ActualizarCamionesEnMasaRequest;
 use App\Http\Requests\Camion\DestroyCamionRequest;
 use App\Http\Requests\Camion\StoreCamionRequest;
 use App\Http\Requests\Camion\UpdateCamionRequest;
@@ -63,6 +64,28 @@ class CamionController extends Controller
         });
 
         return new CamionResource($camion->fresh()->load(['choferActual', 'rutaActiva']));
+    }
+
+    /**
+     * Aplica capacidad, costo de arriendo y condición de arriendo a varios camiones.
+     */
+    public function actualizarEnMasa(ActualizarCamionesEnMasaRequest $request): AnonymousResourceCollection
+    {
+        $datos = $request->safe()->except('camion_ids');
+        $ids = $request->validated('camion_ids');
+
+        DB::transaction(function () use ($datos, $ids, $request): void {
+            // Uno a uno para que cada camión registre su historial de arriendo.
+            Camion::whereIn('id', $ids)->lockForUpdate()->get()
+                ->each(fn (Camion $camion) => $camion->update($datos));
+
+            AuditLog::registrar('camiones_actualizados_en_masa', $request->user(), $request, [
+                'camion_ids' => $ids,
+                'cambios' => $datos,
+            ]);
+        });
+
+        return $this->index();
     }
 
     /**

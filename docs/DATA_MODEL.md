@@ -186,3 +186,7 @@ Tramos en que el camión se alejó de la ruta planificada (ver `docs/API.md` §3
 | Parada | pendiente → recolectado; pendiente → omitido (al finalizar) | Idempotente por `sync_uuid` |
 | Dispositivo IoT | activo ⇄ sin_reporte / bateria_baja; * → falla / inactivo | `sin_reporte` lo calcula el scheduler con `IOT_MINUTOS_SIN_REPORTE` |
 | Licencia | pendiente → verificada / rechazada; verificada → vencida | `vencida` la marca el scheduler al pasar `fecha_proximo_control` |
+
+## camion_arriendos
+
+`camion_id` (cascade), `arrendado`, `costo_diario` (nullable), `vigente_desde` (null = desde siempre), `vigente_hasta` (null = vigente; inclusiva). Único por `camion_id` + `vigente_desde`. `camiones.arrendado` guarda la condición actual.

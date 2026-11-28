@@ -453,3 +453,11 @@ Las definiciones, fórmulas y metas de KPI-01 a KPI-06 están en [ADR-0009](ADR/
 - `GET /kpis/metas` / `PUT /kpis/metas/{kpi_id}` `{meta, comparador, tolerancia}`: metas editables por el administrador.
 - `GET /kpis/alertas?fecha_inicio&fecha_fin` → `{data: [{id, tipo: "desborde"|"parada_omitida"|"desviacion_eta"|"sensor_sin_reporte"|"bateria_baja", severidad: "alta"|"media"|"baja", titulo, detalle, recomendacion, kpi, gravedad}]}`. `gravedad` es un número para comparar alertas del mismo tipo (veces superado el límite de 12 h, paradas omitidas, minutos de desvío, horas sin reporte o volts bajo el mínimo). Los KPI con serie de otra unidad que su valor (KPI-03 en horas, KPI-09 en %) indican `unidad` en cada punto de `series_linea`.
 - `GET /kpis/exportar?…&formato=pdf|csv` → archivo con `Content-Disposition: attachment; filename="kpi_2026-11.pdf"`.
+
+## Arriendo de camiones
+
+`camiones` incluye `arrendado` (bool, por defecto `true`); un camión propio (`false`) queda sin `costo_arriendo_diario`.
+
+`PATCH /camiones/masivo` (administrador): `{ "camion_ids": [..], "capacidad_kg"?, "costo_arriendo_diario"?, "arrendado"? }` (al menos un dato). Responde la lista de camiones.
+
+Cada cambio de condición o costo queda en `camion_arriendos` con vigencia desde/hasta: los KPI de costo usan el valor vigente en cada fecha y no suman arriendo de camiones propios.
