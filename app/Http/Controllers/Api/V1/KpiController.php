@@ -26,7 +26,7 @@ class KpiController extends Controller
     ) {}
 
     /**
-     * Tablero completo con los 11 KPI de negocio y parámetros operativos.
+     * Tablero completo con los 12 KPI de negocio y parámetros operativos.
      */
     public function dashboard(Request $request): JsonResponse
     {
@@ -102,7 +102,7 @@ class KpiController extends Controller
     }
 
     /**
-     * Exporta el tablero de 11 KPI en CSV (UTF-8 BOM) o PDF (`barryvdh/laravel-dompdf`).
+     * Exporta el tablero de 12 KPI en CSV (UTF-8 BOM) o PDF (`barryvdh/laravel-dompdf`).
      */
     public function exportar(Request $request): Response|JsonResponse
     {

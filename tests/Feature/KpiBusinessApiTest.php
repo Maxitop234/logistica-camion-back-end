@@ -49,7 +49,7 @@ it('devuelve estado sin_datos_suficientes para los 11 KPI cuando no hay historia
     $resp = $this->actingAs($this->admin, 'sanctum')
         ->getJson('/api/v1/kpis/dashboard?fecha_inicio=2026-11-01&fecha_fin=2026-11-10&agrupacion=dia')
         ->assertOk()
-        ->assertJsonCount(11, 'data.kpis')
+        ->assertJsonCount(12, 'data.kpis')
         ->assertJsonPath('data.tiene_valores_referencia', true);
 
     foreach ($resp->json('data.kpis') as $kpi) {

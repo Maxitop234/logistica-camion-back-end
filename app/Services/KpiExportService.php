@@ -9,7 +9,7 @@ class KpiExportService
 {
     /**
      * Genera un CSV con separador `;` y BOM UTF-8 (compatible con Excel en
-     * español, tildes y `ñ`) con los 11 KPI de negocio y parámetros vigentes.
+     * español, tildes y `ñ`) con los 12 KPI de negocio y parámetros vigentes.
      *
      * @param  array{
      *     periodo: array{fecha_inicio: string, fecha_fin: string, agrupacion: string, dias: int},

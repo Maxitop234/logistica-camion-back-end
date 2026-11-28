@@ -118,7 +118,7 @@ test('ecoruta:generar-historial llena los 11 KPI sin estados vacios, genera aler
         ->assertOk()
         ->json('data');
 
-    expect($dashPrimero['kpis'])->toHaveCount(11);
+    expect($dashPrimero['kpis'])->toHaveCount(12);
     foreach ($dashPrimero['kpis'] as $kpi) {
         expect($kpi['sin_datos_suficientes'])
             ->toBeFalse("El indicador {$kpi['id']} ({$kpi['titulo']}) no debe quedar sin datos suficientes.");
@@ -186,7 +186,7 @@ test('ecoruta:generar-historial ancla rutas, lecturas y heartbeats de sensores a
             ->assertOk()
             ->json('data.kpis');
 
-        expect($kpis)->toHaveCount(11);
+        expect($kpis)->toHaveCount(12);
         foreach ($kpis as $kpi) {
             expect($kpi['sin_datos_suficientes'])
                 ->toBeFalse("En 2027-03-15, {$kpi['id']} debe tener datos suficientes.");

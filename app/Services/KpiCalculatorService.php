@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Camion;
 use App\Models\CamionArriendo;
+use App\Models\CargaCombustible;
 use App\Models\LecturaPunto;
 use App\Models\ParametroOperativo;
 use App\Models\ProyeccionFlota;
@@ -29,7 +30,7 @@ class KpiCalculatorService
     public const MENSAJE_SIN_DATOS = 'Aún no hay datos suficientes para este período';
 
     /**
-     * Calcula el tablero completo de los 11 KPI de negocio agrupados en 4
+     * Calcula el tablero completo de los 12 KPI de negocio agrupados en 4
      * categorías, además de los parámetros operativos vigentes (indicando cuáles
      * siguen como valor de referencia).
      *
@@ -67,6 +68,7 @@ class KpiCalculatorService
             $this->kpi09FlotaNecesariaManana($parametros),
             $this->kpi10IndiceDesempenoChofer($actual),
             $this->kpi11CostoExtraConduccion($actual, $previo, $parametros, $agrupacionValida),
+            $this->kpi12RendimientoReal($actual, $previo, $parametros),
         ];
 
         $hayReferencias = collect($parametros)->contains(
@@ -213,7 +215,13 @@ class KpiCalculatorService
             }
         }
 
+        $cargas = CargaCombustible::query()
+            ->whereBetween('cargada_en', [$inicioDia->copy()->utc(), $finDia->copy()->utc()])
+            ->orderBy('cargada_en')
+            ->get();
+
         return [
+            'cargas' => $cargas->groupBy('camion_id'),
             'inicio' => $inicioDia,
             'fin' => $finDia,
             'camiones' => $camiones,
@@ -240,7 +248,12 @@ class KpiCalculatorService
         $calc = $this->calcularCostosOperativos($ctx, $params);
         $calcPrev = $this->calcularCostosOperativos($prev, $params);
 
-        $formula = '((km recorridos × precio combustible ÷ rendimiento) + (arriendo diario × días arrendados)) ÷ puntos vaciados';
+        $formula = '(combustible + (arriendo diario × días arrendados)) ÷ puntos vaciados. Combustible: cargas registradas; sin registros, km × precio de referencia ÷ rendimiento.';
+        $fuenteCombustible = sprintf(
+            'cargas reales en %d de %d camión(es)',
+            $calc['camiones_con_cargas'],
+            $calc['camiones_con_cargas'] + $calc['camiones_sin_cargas'],
+        );
 
         if ($calc['puntos_vaciados'] === 0 || $calc['costo_total'] <= 0) {
             return $this->kpiSinDatos(
@@ -263,11 +276,12 @@ class KpiCalculatorService
 
         $semaforo = $valor <= 12000 ? 'cumple' : ($valor <= 15000 ? 'cerca' : 'no_cumple');
         $interpretacion = sprintf(
-            'Cada punto vaciado costó %s en el período (%d puntos, %s en combustible y %s en arriendo de flota)%s.',
+            'Cada punto vaciado costó %s en el período (%d puntos, %s en combustible y %s en arriendo de flota; combustible con %s)%s.',
             $this->formatoPesos($valor),
             $calc['puntos_vaciados'],
             $this->formatoPesos($calc['costo_combustible']),
             $this->formatoPesos($calc['costo_arriendo']),
+            $fuenteCombustible,
             $this->textoTendencia($tendencia, menorEsMejor: true),
         );
 
@@ -294,6 +308,7 @@ class KpiCalculatorService
                 (string) $item['puntos'],
                 $this->formatoPesos($item['costo_combustible']),
                 $this->formatoPesos($item['costo_arriendo']),
+                $item['fuente_combustible'],
                 $item['puntos'] > 0 ? $this->formatoPesos($costoPunto) : 'Sin vaciados',
             ];
         }
@@ -320,7 +335,7 @@ class KpiCalculatorService
             'series_linea' => $seriesLinea,
             'comparacion_barras' => $barras,
             'tabla' => [
-                'columnas' => ['Camión', 'Días arrend.', 'Km', 'Puntos', 'Combustible', 'Arriendo', '$/punto'],
+                'columnas' => ['Camión', 'Días arrend.', 'Km', 'Puntos', 'Combustible', 'Arriendo', 'Origen combustible', '$/punto'],
                 'filas' => $filasTabla,
             ],
             'metricas_usadas' => [
@@ -333,11 +348,12 @@ class KpiCalculatorService
                     'serie' => $this->serieKmPorCubo($ctx['rutas'], $agrupacion),
                 ],
                 [
-                    'nombre' => 'Costo combustible',
+                    'nombre' => "Costo combustible ({$fuenteCombustible})",
                     'valor' => $this->formatoPesos($calc['costo_combustible']),
                     'valor_numerico' => round($calc['costo_combustible'], 0),
                     'unidad' => '$',
-                    'es_referencia' => (bool) $params[ParametroOperativo::PRECIO_COMBUSTIBLE_LITRO]['es_referencia'],
+                    'es_referencia' => $calc['camiones_sin_cargas'] > 0
+                        && (bool) $params[ParametroOperativo::PRECIO_COMBUSTIBLE_LITRO]['es_referencia'],
                     'serie' => array_map(static fn (array $c): array => [
                         'etiqueta' => $c['patente'],
                         'valor' => round($c['costo_combustible'], 0),
@@ -1852,6 +1868,15 @@ class KpiCalculatorService
                     'es_referencia' => $calc['uso_rendimiento_referencia'],
                     'serie' => [],
                 ],
+                [
+                    'nombre' => $calc['precio_es_real'] ? 'Precio por litro (cargas reales)' : 'Precio por litro (referencia)',
+                    'valor' => $this->formatoPesos($calc['precio_litro']),
+                    'valor_numerico' => $calc['precio_litro'],
+                    'unidad' => '$/L',
+                    'es_referencia' => ! $calc['precio_es_real']
+                        && (bool) $params[ParametroOperativo::PRECIO_COMBUSTIBLE_LITRO]['es_referencia'],
+                    'serie' => [],
+                ],
             ],
             'extras' => [
                 'litros_extra' => $calc['litros_extra'],
@@ -1860,6 +1885,112 @@ class KpiCalculatorService
                 'pings_exceso' => $calc['pings_exceso'],
             ],
         ];
+    }
+
+    /**
+     * KPI 12: rendimiento real por camión = km GPS ÷ litros cargados.
+     *
+     * @param  array<string, mixed>  $ctx
+     * @param  array<string, mixed>  $prev
+     * @param  array<string, array<string, mixed>>  $params
+     * @return array<string, mixed>
+     */
+    private function kpi12RendimientoReal(array $ctx, array $prev, array $params): array
+    {
+        $referencia = (float) $params[ParametroOperativo::RENDIMIENTO_REFERENCIA_KM_L]['valor'];
+        $formula = 'Km recorridos según GPS ÷ litros cargados en el período, por camión';
+        $meta = '≥ '.number_format($referencia, 1, ',', '.').' km/L';
+        $calc = $this->calcularRendimientoReal($ctx);
+
+        if ($calc['litros'] <= 0 || $calc['km'] <= 0) {
+            return $this->kpiSinDatos(
+                id: 'KPI-12',
+                categoria: 'costos',
+                titulo: 'Rendimiento real de combustible',
+                meta: $meta,
+                metaNumerica: $referencia,
+                unidad: 'km/L',
+                comoSeCalcula: $formula,
+                vistas: ['barras', 'tabla'],
+            );
+        }
+
+        $valor = round($calc['km'] / $calc['litros'], 2);
+        $previo = $this->calcularRendimientoReal($prev);
+        $valorPrevio = $previo['litros'] > 0 && $previo['km'] > 0 ? round($previo['km'] / $previo['litros'], 2) : null;
+        $tendencia = $this->calcularTendencia($valor, $valorPrevio);
+        $texto = number_format($valor, 2, ',', '.').' km/L';
+
+        return [
+            ...$this->kpiSinDatos('KPI-12', 'costos', 'Rendimiento real de combustible', $meta, $referencia, 'km/L', $formula, ['barras', 'tabla']),
+            'sin_datos_suficientes' => false,
+            'valor' => $valor,
+            'valor_formateado' => $texto,
+            'semaforo' => $valor >= $referencia ? 'cumple' : ($valor >= $referencia * 0.85 ? 'cerca' : 'no_cumple'),
+            'tendencia_pct' => $tendencia,
+            'tendencia_positiva' => $tendencia === null ? null : $tendencia >= 0,
+            'interpretacion' => sprintf(
+                'La flota rindió %s: %s km con %s litros cargados%s.',
+                $texto,
+                number_format($calc['km'], 1, ',', '.'),
+                number_format($calc['litros'], 1, ',', '.'),
+                $this->textoTendencia($tendencia, menorEsMejor: false),
+            ),
+            'comparacion_barras' => array_map(static fn (array $c): array => [
+                'etiqueta' => $c['patente'],
+                'valor' => $c['km_l'],
+                'unidad' => 'km/L',
+                'detalle' => "{$c['cargas']} carga(s)",
+            ], $calc['por_camion']),
+            'tabla' => [
+                'columnas' => ['Camión', 'Km', 'Litros', 'Cargas', 'Gasto', 'km/L'],
+                'filas' => array_map(fn (array $c): array => [
+                    $c['patente'],
+                    number_format($c['km'], 1, ',', '.').' km',
+                    number_format($c['litros'], 1, ',', '.').' L',
+                    (string) $c['cargas'],
+                    $this->formatoPesos($c['monto']),
+                    number_format($c['km_l'], 2, ',', '.'),
+                ], $calc['por_camion']),
+            ],
+            'metricas_usadas' => [
+                ['nombre' => 'Km recorridos (GPS)', 'valor' => number_format($calc['km'], 1, ',', '.').' km', 'valor_numerico' => round($calc['km'], 2), 'unidad' => 'km', 'es_referencia' => false, 'serie' => []],
+                ['nombre' => 'Litros cargados', 'valor' => number_format($calc['litros'], 1, ',', '.').' L', 'valor_numerico' => round($calc['litros'], 2), 'unidad' => 'L', 'es_referencia' => false, 'serie' => []],
+            ],
+        ];
+    }
+
+    /**
+     * Solo cuentan los camiones con cargas y kilómetros GPS en el período.
+     *
+     * @param  array<string, mixed>  $ctx
+     * @return array{km: float, litros: float, por_camion: list<array{patente: string, km: float, litros: float, cargas: int, monto: float, km_l: float}>}
+     */
+    private function calcularRendimientoReal(array $ctx): array
+    {
+        $rutasPorCamion = $ctx['rutas']->groupBy('camion_id');
+        $total = ['km' => 0.0, 'litros' => 0.0, 'por_camion' => []];
+
+        foreach ($ctx['camiones'] as $camion) {
+            $cargas = $ctx['cargas']->get($camion->id);
+            $km = (float) ($rutasPorCamion->get($camion->id)?->sum('distancia_real_km') ?? 0);
+            $litros = (float) ($cargas?->sum('litros') ?? 0);
+            if ($cargas === null || $km <= 0 || $litros <= 0) {
+                continue;
+            }
+            $total['km'] += $km;
+            $total['litros'] += $litros;
+            $total['por_camion'][] = [
+                'patente' => $camion->patente,
+                'km' => $km,
+                'litros' => $litros,
+                'cargas' => $cargas->count(),
+                'monto' => (float) $cargas->sum('monto'),
+                'km_l' => round($km / $litros, 2),
+            ];
+        }
+
+        return $total;
     }
 
     // -------------------------------------------------------------------------
@@ -1885,6 +2016,8 @@ class KpiCalculatorService
         $puntosVaciadosTotal = 0;
         $diasArrendadosTotales = 0;
         $usoArriendoRef = false;
+        $camionesConCargas = 0;
+        $camionesSinCargas = 0;
 
         foreach ($ctx['camiones'] as $camion) {
             if (! isset($ctx['dias_en_flota'][$camion->id])) {
@@ -1915,7 +2048,15 @@ class KpiCalculatorService
                 }
             }
 
-            $comb = ($kmCamion * $precioCombustible) / max(0.1, $rend);
+            // Cargas reales si las hay; el precio de referencia solo sin registros.
+            $cargasCamion = $ctx['cargas']->get($camion->id);
+            if ($cargasCamion !== null) {
+                $comb = (float) $cargasCamion->sum('monto');
+                $camionesConCargas++;
+            } else {
+                $comb = ($kmCamion * $precioCombustible) / max(0.1, $rend);
+                $camionesSinCargas++;
+            }
             $arr = $arriendo['costo'];
 
             $costoCombustibleTotal += $comb;
@@ -1932,6 +2073,7 @@ class KpiCalculatorService
                 'costo_combustible' => round($comb, 2),
                 'costo_arriendo' => round($arr, 2),
                 'costo_total' => round($comb + $arr, 2),
+                'fuente_combustible' => $cargasCamion !== null ? 'Cargas reales' : 'Referencia',
             ];
         }
 
@@ -1945,6 +2087,8 @@ class KpiCalculatorService
             'por_camion' => $porCamion,
             'por_sector' => $porSector,
             'uso_arriendo_referencia' => $usoArriendoRef,
+            'camiones_con_cargas' => $camionesConCargas,
+            'camiones_sin_cargas' => $camionesSinCargas,
         ];
     }
 
@@ -2334,7 +2478,10 @@ class KpiCalculatorService
      */
     private function calcularCostoConduccion(array $ctx, array $params): array
     {
-        $precioComb = (float) $params[ParametroOperativo::PRECIO_COMBUSTIBLE_LITRO]['valor'];
+        $todas = $ctx['cargas']->flatten(1);
+        $litrosCargados = (float) $todas->sum('litros');
+        $precioReal = $litrosCargados > 0 ? $todas->sum('monto') / $litrosCargados : null;
+        $precioComb = $precioReal ?? (float) $params[ParametroOperativo::PRECIO_COMBUSTIBLE_LITRO]['valor'];
         $rendRef = (float) $params[ParametroOperativo::RENDIMIENTO_REFERENCIA_KM_L]['valor'];
         $limiteVel = (float) $params[ParametroOperativo::LIMITE_VELOCIDAD_KMH]['valor'];
 
@@ -2411,6 +2558,8 @@ class KpiCalculatorService
             'litros_extra' => round($litrosExtraTotal, 2),
             'pesos_extra' => round($pesosExtraTotal, 0),
             'uso_rendimiento_referencia' => $usoRendRef,
+            'precio_litro' => round($precioComb, 0),
+            'precio_es_real' => $precioReal !== null,
             'por_chofer' => array_values($porChofer),
             'por_ruta' => $porRuta,
         ];
@@ -2679,8 +2828,16 @@ class KpiCalculatorService
             }
             $pts = $r->paradas->where('estado_parada', RutaPunto::ESTADO_RECOLECTADO)->count();
             $cubos[$k] ??= ['costo' => 0.0, 'pts' => 0];
-            $cubos[$k]['costo'] += ($this->kmDeRuta($r) * $precioComb / max(0.1, $rend)) + $arr;
+            $estimado = $ctx['cargas']->has($r->camion_id) ? 0.0 : $this->kmDeRuta($r) * $precioComb / max(0.1, $rend);
+            $cubos[$k]['costo'] += $estimado + $arr;
             $cubos[$k]['pts'] += $pts;
+        }
+
+        foreach ($ctx['cargas']->flatten(1) as $carga) {
+            $k = $this->claveCubo(Carbon::parse(DiaDeNegocio::fecha($carga->cargada_en)), $agrupacion);
+            if (isset($cubos[$k])) {
+                $cubos[$k]['costo'] += $carga->monto;
+            }
         }
 
         $res = [];

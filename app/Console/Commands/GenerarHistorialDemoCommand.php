@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Administrador;
 use App\Models\Camion;
+use App\Models\CargaCombustible;
 use App\Models\Chofer;
 use App\Models\Dispositivo;
 use App\Models\LecturaInvalida;
@@ -96,6 +97,7 @@ class GenerarHistorialDemoCommand extends Command
             LecturaPunto::query()->delete();
             LecturaInvalida::query()->delete();
             ProyeccionFlota::query()->delete();
+            CargaCombustible::query()->delete();
 
             // Ajustar alta de camiones al inicio del período para reflejar días arrendados completos.
             $altaFlota = $fechaInicio->copy()->subDays(5);
@@ -374,6 +376,8 @@ class GenerarHistorialDemoCommand extends Command
                 ProyeccionFlota::query()->insert($proyeccionesBuffer);
             }
 
+            $this->generarCargasDeCombustible($semilla);
+
             // Generar lecturas de sensores coherentes por punto relativas a $ahora:
             // - Subdimensionados (velocidad ≥ 100 %/día)
             // - Crónicos (episodios ≥ 90 % que superan 12 h antes de vaciarse, ≥ 4 veces en últimos 30 días)
@@ -529,6 +533,42 @@ class GenerarHistorialDemoCommand extends Command
         ));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Datos de ejemplo: una carga cada tres rutas de cada camión, con litros
+     * coherentes con los km recorridos y su rendimiento.
+     */
+    private function generarCargasDeCombustible(int $semilla): void
+    {
+        // Secuencia propia: no altera la de rutas y lecturas.
+        $rng = new Randomizer(new Mt19937($semilla + 1));
+        Ruta::query()
+            ->with('camion')
+            ->orderBy('hora_inicio_real')
+            ->get()
+            ->groupBy('camion_id')
+            ->each(function ($rutas) use ($semilla, $rng): void {
+                foreach ($rutas->chunk(3) as $bloque) {
+                    $ultima = $bloque->last();
+                    $rendimiento = (float) ($ultima->camion->rendimiento_km_l ?: 4.5);
+                    $precio = $rng->getInt(1180, 1320);
+                    $litros = max(5.0, (float) $bloque->sum('distancia_real_km') / ($rendimiento * $rng->getInt(90, 108) / 100));
+                    $monto = (int) (round($litros * $precio / 1000) * 1000);
+
+                    CargaCombustible::create([
+                        'sync_uuid' => $this->uuidDeterminista($semilla, "carga-{$ultima->id}"),
+                        'chofer_id' => $ultima->chofer_id,
+                        'camion_id' => $ultima->camion_id,
+                        'ruta_id' => $ultima->id,
+                        'tipo' => 'diesel',
+                        'precio_litro' => $precio,
+                        'monto' => max(1000, $monto),
+                        'litros' => round(max(1000, $monto) / $precio, 3),
+                        'cargada_en' => $ultima->hora_termino_real ?? $ultima->hora_inicio_real,
+                    ]);
+                }
+            });
     }
 
     private function haversineKm(float $lat1, float $lon1, float $lat2, float $lon2): float

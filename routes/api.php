@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AdministradorController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CamionController;
+use App\Http\Controllers\Api\V1\CargaCombustibleController;
 use App\Http\Controllers\Api\V1\ChoferController;
 use App\Http\Controllers\Api\V1\CuentaController;
 use App\Http\Controllers\Api\V1\DesvioController;
@@ -92,6 +93,7 @@ Route::prefix('v1')->group(function () {
             Route::get('puntos', [PuntoController::class, 'indexChofer']);
             Route::post('solicitudes-punto', [SolicitudPuntoController::class, 'store']);
             Route::get('ruta-activa', [RutaController::class, 'rutaActiva']);
+            Route::post('cargas-combustible', [CargaCombustibleController::class, 'store'])->middleware('throttle:60,1');
             Route::get('desvios', [DesvioController::class, 'indexChofer']);
             Route::put('desvios/{desvio}/motivo', [DesvioController::class, 'registrarMotivo']);
         });
@@ -103,6 +105,7 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::middleware(['auth:sanctum', 'active', 'cambio', 'role:administrador'])->group(function () {
+        Route::get('camiones/{camion}/cargas-combustible', [CargaCombustibleController::class, 'porCamion']);
         Route::patch('camiones/masivo', [CamionController::class, 'actualizarEnMasa']);
         Route::apiResource('camiones', CamionController::class)->parameters(['camiones' => 'camion']);
         Route::apiResource('choferes', ChoferController::class)->parameters(['choferes' => 'chofer']);

@@ -461,3 +461,11 @@ Las definiciones, fórmulas y metas de KPI-01 a KPI-06 están en [ADR-0009](ADR/
 `PATCH /camiones/masivo` (administrador): `{ "camion_ids": [..], "capacidad_kg"?, "costo_arriendo_diario"?, "arrendado"? }` (al menos un dato). Responde la lista de camiones.
 
 Cada cambio de condición o costo queda en `camion_arriendos` con vigencia desde/hasta: los KPI de costo usan el valor vigente en cada fecha y no suman arriendo de camiones propios.
+
+## Cargas de combustible
+
+`POST /chofer/cargas-combustible` (chofer; idempotente por `sync_uuid`): `{ "sync_uuid", "tipo": "diesel|gasolina_93|gasolina_95|gasolina_97", "precio_litro", "monto", "cargada_en" }`. El servidor calcula `litros = monto / precio_litro` y elige el camión (el de la ruta de ese día; si no hay, el asignado). `201`; `200` si ya existía; `422` sin camión.
+
+`GET /camiones/{camion}/cargas-combustible` (administrador): últimas 100 cargas.
+
+KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin registros estiman con los parámetros de referencia; KPI-11 usa el precio real promedio; KPI-12 es el rendimiento real (km GPS ÷ litros cargados).

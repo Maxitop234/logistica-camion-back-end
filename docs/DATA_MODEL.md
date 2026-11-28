@@ -190,3 +190,7 @@ Tramos en que el camión se alejó de la ruta planificada (ver `docs/API.md` §3
 ## camion_arriendos
 
 `camion_id` (cascade), `arrendado`, `costo_diario` (nullable), `vigente_desde` (null = desde siempre), `vigente_hasta` (null = vigente; inclusiva). Único por `camion_id` + `vigente_desde`. `camiones.arrendado` guarda la condición actual.
+
+## cargas_combustible
+
+`sync_uuid` (único), `chofer_id`, `camion_id`, `ruta_id` (nullable), `tipo`, `precio_litro`, `monto` (CLP), `litros`, `cargada_en`.
