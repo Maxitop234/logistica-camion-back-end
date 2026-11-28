@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\PuntoPorUbicarController;
 use App\Http\Controllers\Api\V1\ReactivacionChoferController;
 use App\Http\Controllers\Api\V1\RecuperacionPasswordController;
 use App\Http\Controllers\Api\V1\RutaController;
+use App\Http\Controllers\Api\V1\RutasMultiplesController;
 use App\Http\Controllers\Api\V1\SectorController;
 use App\Http\Controllers\Api\V1\SolicitudPuntoController;
 use App\Http\Controllers\Api\V1\VinculacionIotController;
@@ -151,6 +152,8 @@ Route::prefix('v1')->group(function () {
 
         Route::get('rutas', [RutaController::class, 'index']);
         Route::post('rutas/generar', [RutaController::class, 'generar']);
+        Route::post('rutas/multiples/previsualizar', [RutasMultiplesController::class, 'previsualizar']);
+        Route::post('rutas/multiples', [RutasMultiplesController::class, 'store']);
         Route::post('rutas/{ruta}/cancelar', [RutaController::class, 'cancelar']);
         Route::get('rutas/{ruta}/traza', [GpsController::class, 'traza']);
         Route::get('gps/flota', [GpsController::class, 'flota']);

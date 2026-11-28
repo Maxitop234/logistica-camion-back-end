@@ -16,6 +16,8 @@ use App\Services\Desvios\DetectorDeDesvios;
 use App\Services\GpsTelemetryService;
 use App\Services\Iot\SimuladorDeSensores;
 use App\Services\OsmRouteOptimizerService;
+use App\Services\Rutas\CreadorDeRutas;
+use App\Services\Rutas\RutaNoDisponible;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -28,7 +30,7 @@ class RutaController extends Controller
     /**
      * @var array<int, string>
      */
-    private const RELACIONES = ['camion', 'chofer', 'paradas.punto'];
+    public const RELACIONES = ['camion', 'chofer', 'paradas.punto'];
 
     /**
      * Lista rutas filtrables por fecha, estado (uno o varios separados por coma), chofer o
@@ -70,117 +72,42 @@ class RutaController extends Controller
      * Genera y persiste una ruta optimizada con OSRM (respaldo local si falla)
      * incluyendo solo puntos activos en estado `alto` o `lleno`.
      */
-    public function generar(GenerarRutaRequest $request, OsmRouteOptimizerService $optimizer, GpsTelemetryService $gpsService): JsonResponse
+    public function generar(GenerarRutaRequest $request, CreadorDeRutas $creador): JsonResponse
     {
         $datos = $request->validated();
 
         /** @var Camion $camion */
         $camion = Camion::findOrFail($datos['camion_id']);
-        if ($camion->estado_operativo !== 'disponible') {
-            return response()->json(['message' => 'El camión seleccionado no está disponible.'], 422);
-        }
-
         /** @var Chofer $chofer */
         $chofer = Chofer::with('user')->findOrFail($datos['chofer_id']);
-        if (! $chofer->user->is_active || ! $chofer->disponible) {
-            return response()->json(['message' => 'El chofer seleccionado no está disponible.'], 422);
-        }
 
-        if ($camion->chofer_actual_id !== null && $camion->chofer_actual_id !== $chofer->id) {
-            return response()->json([
-                'message' => 'El camión seleccionado ya tiene otro chofer asignado.',
-            ], 422);
-        }
+        try {
+            $creador->validarPareja($chofer, $camion);
 
-        $otroCamion = Camion::where('chofer_actual_id', $chofer->id)->where('id', '!=', $camion->id)->exists();
-        if ($otroCamion) {
-            return response()->json([
-                'message' => 'El chofer seleccionado ya tiene otro camión asignado.',
-            ], 422);
-        }
-
-        // Una ruta planificada o en curso (de cualquier fecha) ocupa al chofer y al camión: el
-        // chofer solo ve una ruta activa a la vez.
-        $rutaDelChofer = Ruta::where('chofer_id', $chofer->id)->whereIn('estado', Ruta::ESTADOS_ACTIVOS)->latest('id')->first();
-        if ($rutaDelChofer instanceof Ruta) {
-            return response()->json([
-                'message' => "Este chofer ya tiene la ruta #{$rutaDelChofer->id} ".self::estadoLegible($rutaDelChofer).'. Cancélala o finalízala antes de generar otra.',
-            ], 422);
-        }
-
-        $rutaDelCamion = Ruta::where('camion_id', $camion->id)->whereIn('estado', Ruta::ESTADOS_ACTIVOS)->latest('id')->first();
-        if ($rutaDelCamion instanceof Ruta) {
-            return response()->json([
-                'message' => "El camión ya tiene la ruta #{$rutaDelCamion->id} ".self::estadoLegible($rutaDelCamion).'. Cancélala o finalízala antes de generar otra.',
-            ], 422);
-        }
-
-        $puntosActivos = Punto::where('activo', true)->orderBy('id')->get();
-        $listos = $puntosActivos->filter(fn (Punto $p): bool => $p->listoParaRecolectar())->values();
-        $excluidos = $puntosActivos->count() - $listos->count();
-
-        if ($listos->isEmpty()) {
-            return response()->json([
-                'message' => 'No hay puntos en estado alto o lleno para generar la ruta.',
-            ], 422);
-        }
-
-        if (isset($datos['origen']['latitud'], $datos['origen']['longitud'])) {
-            $origenLat = (float) $datos['origen']['latitud'];
-            $origenLng = (float) $datos['origen']['longitud'];
-        } else {
-            [$origenLat, $origenLng] = $gpsService->origenParaChofer($chofer);
-        }
-
-        $optimizacion = $optimizer->optimizar($listos, $origenLat, $origenLng, now());
-
-        $ruta = DB::transaction(function () use ($datos, $camion, $chofer, $puntosActivos, $listos, $excluidos, $optimizacion, $request): Ruta {
-            $nueva = Ruta::create([
-                'camion_id' => $camion->id,
-                'chofer_id' => $chofer->id,
-                'creado_por_admin_id' => $request->user()?->administrador?->id,
-                'fecha_programada' => $datos['fecha_programada'],
-                'estado' => Ruta::ESTADO_PLANIFICADA,
-                'total_puntos_evaluados' => $puntosActivos->count(),
-                'puntos_incluidos_count' => $listos->count(),
-                'puntos_excluidos_count' => $excluidos,
-                'distancia_estimada_km' => $optimizacion['distancia_km'],
-                'duracion_estimada_min' => $optimizacion['duracion_min'],
-                'encoded_polyline' => $optimizacion['encoded_polyline'],
-            ]);
-
-            foreach ($optimizacion['paradas'] as $parada) {
-                $nueva->paradas()->create([
-                    'punto_id' => $parada['punto']->id,
-                    'orden_parada' => $parada['orden'],
-                    'estado_llenado_inicial' => $parada['punto']->estado_llenado,
-                    'estado_parada' => RutaPunto::ESTADO_PENDIENTE,
-                    'distancia_tramo_km' => $parada['distancia_tramo_km'],
-                    'duracion_tramo_min' => $parada['duracion_tramo_min'],
-                    'hora_estimada_llegada' => $parada['hora_estimada_llegada'],
-                ]);
+            // Solo puntos listos que no estén ya en otra ruta activa de esa fecha.
+            $listos = $creador->puntosDisponibles($datos['fecha_programada']);
+            if ($listos->isEmpty()) {
+                return response()->json([
+                    'message' => 'No hay puntos en estado alto o lleno para generar la ruta.',
+                ], 422);
             }
 
-            AuditLog::registrar('route_generated', $request->user(), $request, [
-                'ruta_id' => $nueva->id,
-                'camion_id' => $camion->id,
-                'chofer_id' => $chofer->id,
-                'puntos_incluidos' => $listos->count(),
-                'puntos_excluidos' => $excluidos,
-                'fuente_ruteo' => $optimizacion['fuente'],
-            ]);
-
-            return $nueva;
-        });
+            $origen = isset($datos['origen']['latitud'], $datos['origen']['longitud'])
+                ? ['latitud' => (float) $datos['origen']['latitud'], 'longitud' => (float) $datos['origen']['longitud']]
+                : null;
+            [$ruta] = $creador->crear(
+                [['chofer' => $chofer, 'camion' => $camion, 'puntos' => $listos]],
+                $datos['fecha_programada'],
+                $request->user(),
+                $origen,
+            );
+        } catch (RutaNoDisponible $e) {
+            return response()->json(['message' => $e->getMessage()], $e->estado);
+        }
 
         return (new RutaResource($ruta->load(self::RELACIONES)))
             ->response()
             ->setStatusCode(201);
-    }
-
-    private static function estadoLegible(Ruta $ruta): string
-    {
-        return $ruta->estado === Ruta::ESTADO_EN_CURSO ? 'en curso' : 'planificada';
     }
 
     /**

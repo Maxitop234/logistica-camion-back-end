@@ -481,3 +481,11 @@ KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin regis
 `analizar` no guarda: devuelve columnas, mapeo, filas con estado (`valida`, `sin_ubicacion`, `duplicada`, `error`) y resumen. `confirmar` guarda solo las válidas; para choferes devuelve `credenciales` una sola vez (contraseña temporal con cambio obligatorio). Los sectores nuevos se crean sin días de recolección.
 
 `GET /puntos-por-ubicar`, `POST /puntos-por-ubicar/{id}/ubicar` `{latitud, longitud}`, `DELETE /puntos-por-ubicar/{id}`: filas importadas sin coordenadas.
+
+## Rutas para varios choferes
+
+`POST /rutas/multiples/previsualizar` (administrador): `{ "fecha_programada", "max_puntos", "asignaciones": [{ "chofer_id", "camion_id" }] }`. No crea nada: devuelve `rutas` (puntos por chofer, agrupados por cercanía, llenos primero) y `sin_asignar`.
+
+`POST /rutas/multiples`: `{ "fecha_programada", "rutas": [{ "chofer_id", "camion_id", "punto_ids": [] }] }`. Crea todas o ninguna; `409` si un punto ya quedó en otra ruta.
+
+**Un punto nunca está en dos rutas planificadas o en curso de la misma fecha**: la generación individual y la múltiple excluyen los ya asignados, verifican dentro de una transacción con bloqueo y la base lo impone con un índice único (`ruta_puntos.fecha_activa`, mantenida por triggers).

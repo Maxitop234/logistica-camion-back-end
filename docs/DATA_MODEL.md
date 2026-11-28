@@ -198,3 +198,7 @@ Tramos en que el camión se alejó de la ruta planificada (ver `docs/API.md` §3
 ## puntos_por_ubicar
 
 Filas importadas sin coordenadas (`nombre`, `direccion`, `sector_id`, `tipo_punto`, `tipo_material`, `nota`, `url`, `codigo_externo` único). Pasan a `puntos` al ubicarlas en el mapa. Un sector creado por importación puede tener `dias_recoleccion` vacío hasta que el administrador los defina.
+
+## ruta_puntos.fecha_activa
+
+Copia de la fecha de la ruta mientras esta está planificada o en curso (la mantienen triggers; no se escribe desde la aplicación). Índice único parcial (`punto_id`, `fecha_activa`).
