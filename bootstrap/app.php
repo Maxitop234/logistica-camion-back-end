@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\ErroresDeApi;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\ExigeCambioDePassword;
@@ -32,5 +33,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson()
+        );
+
+        $exceptions->render(
+            fn (Throwable $e, Request $request) => $request->is('api/*') ? ErroresDeApi::responder($e) : null
         );
     })->create();

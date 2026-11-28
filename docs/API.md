@@ -3,6 +3,10 @@
 Este documento es el **contrato entre el back-end, la app Flutter y el firmware ESP32**. Si cambias un endpoint, actualízalo en el mismo commit.
 Los endpoints ⏳ son contratos propuestos: el cliente Flutter ya consume algunos (se indica en la tabla) y la tarea correspondiente debe respetarlos o, si los cambia, coordinar el cambio con la tarea FE asociada.
 
+## Errores
+
+Todo error responde `{"message": "…"}` en español y apto para mostrar al usuario. Un fallo interno responde `500` con «No pudimos completar la acción. Intenta de nuevo.»; el detalle queda solo en los logs del servidor (`APP_DEBUG=false` en producción). Los errores de validación agregan `errors` por campo, también en español (`lang/es/validation.php`).
+
 ## 1. Convenciones
 
 | Tema | Regla |
