@@ -473,3 +473,11 @@ KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin regis
 ## Exportaciones
 
 `GET /exportaciones` (administrador): `conjuntos` (separados por coma: `choferes, camiones, puntos, rutas, recolecciones, lecturas, combustible, desvios, contenedores, rendimiento_choferes, rendimiento_camiones, kpis`), `formato` (`pdf|xlsx|csv`), `fecha_inicio`, `fecha_fin` (`Y-m-d`) y `kpis` opcional (`KPI-01,…`; vacío = todos). El archivo incluye período y fecha de generación; con varias tablas en CSV entrega un `.zip`. Choferes, camiones y puntos son la foto actual; el resto se filtra por período. No incluye RUT ni teléfonos. El PDF muestra hasta 500 filas por tabla. Excel requiere la extensión `zip` de PHP.
+
+## Importación desde el panel
+
+`POST /importaciones/{choferes|camiones|puntos}/analizar` y `…/confirmar` (administrador, multipart): `archivo` (`.xlsx` o `.csv`, ≤ 5 MB, ≤ 3000 filas), `mapeo` (JSON `{campo: índice de columna | -1}`, opcional), `sector` (solo puntos; por defecto el nombre del archivo si no hay columna de sector) y `geocodificar` (solo al confirmar; máximo 20 consultas a Nominatim a 1 por segundo, el punto queda por revisar).
+
+`analizar` no guarda: devuelve columnas, mapeo, filas con estado (`valida`, `sin_ubicacion`, `duplicada`, `error`) y resumen. `confirmar` guarda solo las válidas; para choferes devuelve `credenciales` una sola vez (contraseña temporal con cambio obligatorio). Los sectores nuevos se crean sin días de recolección.
+
+`GET /puntos-por-ubicar`, `POST /puntos-por-ubicar/{id}/ubicar` `{latitud, longitud}`, `DELETE /puntos-por-ubicar/{id}`: filas importadas sin coordenadas.

@@ -194,3 +194,7 @@ Tramos en que el camión se alejó de la ruta planificada (ver `docs/API.md` §3
 ## cargas_combustible
 
 `sync_uuid` (único), `chofer_id`, `camion_id`, `ruta_id` (nullable), `tipo`, `precio_litro`, `monto` (CLP), `litros`, `cargada_en`.
+
+## puntos_por_ubicar
+
+Filas importadas sin coordenadas (`nombre`, `direccion`, `sector_id`, `tipo_punto`, `tipo_material`, `nota`, `url`, `codigo_externo` único). Pasan a `puntos` al ubicarlas en el mapa. Un sector creado por importación puede tener `dias_recoleccion` vacío hasta que el administrador los defina.

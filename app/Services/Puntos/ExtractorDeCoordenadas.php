@@ -41,6 +41,33 @@ class ExtractorDeCoordenadas
     }
 
     /**
+     * Coordenadas escritas en una URL de Google Maps: el punto del lugar
+     * (`!3d…!4d…`), `/search/lat,lng`, `/place/lat,lng`, `?q=lat,lng` (o `query`,
+     * `ll`, `destination`) o el centro `@lat,lng`, en ese orden de precisión.
+     *
+     * @return array{latitud: float, longitud: float}|null
+     */
+    public function desdeUrl(string $url): ?array
+    {
+        $texto = str_replace('+', '', rawurldecode(trim($url)));
+        $numero = '([+-]?\d{1,3}\.\d+)';
+        $patrones = [
+            "/!3d{$numero}!4d{$numero}/",
+            "#/(?:search|place|dir)/\s*{$numero}\s*,\s*{$numero}#",
+            "/[?&](?:q|query|ll|destination)=\s*(?:loc:)?{$numero}\s*,\s*{$numero}/",
+            "/@{$numero},{$numero}/",
+        ];
+
+        foreach ($patrones as $patron) {
+            if (preg_match($patron, $texto, $partes) === 1) {
+                return $this->par((float) $partes[1], (float) $partes[2]);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Extrae las coordenadas cuando la planilla las trae en dos columnas.
      * Cada una puede venir en decimal o en grados, minutos y segundos.
      *

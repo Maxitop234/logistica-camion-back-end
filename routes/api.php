@@ -11,12 +11,14 @@ use App\Http\Controllers\Api\V1\DispositivoController;
 use App\Http\Controllers\Api\V1\ExportacionController;
 use App\Http\Controllers\Api\V1\GeocodificacionController;
 use App\Http\Controllers\Api\V1\GpsController;
+use App\Http\Controllers\Api\V1\ImportacionController;
 use App\Http\Controllers\Api\V1\IotLecturaController;
 use App\Http\Controllers\Api\V1\KpiController;
 use App\Http\Controllers\Api\V1\LicenciaChoferController;
 use App\Http\Controllers\Api\V1\NotificacionChoferController;
 use App\Http\Controllers\Api\V1\NotificacionLicenciaController;
 use App\Http\Controllers\Api\V1\PuntoController;
+use App\Http\Controllers\Api\V1\PuntoPorUbicarController;
 use App\Http\Controllers\Api\V1\ReactivacionChoferController;
 use App\Http\Controllers\Api\V1\RecuperacionPasswordController;
 use App\Http\Controllers\Api\V1\RutaController;
@@ -29,6 +31,9 @@ use Illuminate\Support\Facades\Route;
 foreach (['administrador', 'camion', 'chofer', 'desvio', 'dispositivo', 'notificacion', 'punto', 'ruta', 'sector', 'solicitud'] as $parametro) {
     Route::pattern($parametro, '[0-9]{1,18}');
 }
+
+Route::pattern('pendiente', '[0-9]{1,18}');
+Route::pattern('tipoImportacion', 'choferes|camiones|puntos');
 
 Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
@@ -151,6 +156,15 @@ Route::prefix('v1')->group(function () {
         Route::get('gps/flota', [GpsController::class, 'flota']);
         Route::get('rutas/{ruta}/desvios', [DesvioController::class, 'porRuta']);
         Route::get('desvios/calles-problematicas', [DesvioController::class, 'callesProblematicas']);
+
+        // Importación desde .xlsx o .csv con vista previa.
+        Route::middleware('throttle:30,1')->prefix('importaciones/{tipoImportacion}')->group(function () {
+            Route::post('analizar', [ImportacionController::class, 'analizar']);
+            Route::post('confirmar', [ImportacionController::class, 'confirmar']);
+        });
+        Route::get('puntos-por-ubicar', [PuntoPorUbicarController::class, 'index']);
+        Route::post('puntos-por-ubicar/{pendiente}/ubicar', [PuntoPorUbicarController::class, 'ubicar']);
+        Route::delete('puntos-por-ubicar/{pendiente}', [PuntoPorUbicarController::class, 'destroy']);
 
         Route::get('kpis/dashboard', [KpiController::class, 'dashboard']);
         Route::get('kpis/alertas', [KpiController::class, 'alertas']);
