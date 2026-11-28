@@ -43,7 +43,7 @@ class RutaController extends Controller
     {
         $request->validate([
             'fecha_programada' => ['nullable', 'date_format:Y-m-d'],
-            'estado' => ['nullable', 'string', 'max:30'],
+            'estado' => ['nullable', 'string', 'max:100'],
             'chofer_id' => ['nullable', 'integer'],
             'camion_id' => ['nullable', 'integer'],
             'limite' => ['nullable', 'integer', 'min:1', 'max:500'],

@@ -215,3 +215,11 @@ it('en varias rutas previsualiza sin cifras la que espera el GPS y respeta orige
         ->assertJsonPath('data.1.estado', Ruta::ESTADO_PLANIFICADA)
         ->assertJsonPath('data.1.destino.latitud', -38.74);
 });
+
+it('lista juntas las rutas en todos sus estados', function () {
+    $ruta = generarPendiente($this);
+
+    $this->getJson('/api/v1/rutas?estado=en_curso,pendiente_ubicacion,planificada,completada,cancelada')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $ruta->id);
+});
