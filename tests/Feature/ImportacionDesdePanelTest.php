@@ -15,6 +15,8 @@ use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
 
 beforeEach(function () {
+    // Ambiente real: no se generan datos de ejemplo.
+    config(['app.demo_mode' => false]);
     Sanctum::actingAs(User::factory()->create(['role' => 'administrador']));
 });
 

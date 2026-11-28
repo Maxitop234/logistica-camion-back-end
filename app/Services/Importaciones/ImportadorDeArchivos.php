@@ -11,6 +11,7 @@ use App\Models\PuntoPorUbicar;
 use App\Models\Sector;
 use App\Models\User;
 use App\Services\Cuentas\GestorDeCuentas;
+use App\Services\Demo\PuntosRealesEnDemo;
 use App\Services\NominatimGeocoderService;
 use App\Services\Puntos\ExtractorDeCoordenadas;
 use Illuminate\Support\Collection;
@@ -36,6 +37,7 @@ class ImportadorDeArchivos
         private readonly ExtractorDeCoordenadas $extractor,
         private readonly NominatimGeocoderService $geocodificador,
         private readonly GestorDeCuentas $cuentas,
+        private readonly PuntosRealesEnDemo $puntosEnDemo,
     ) {}
 
     /**
@@ -125,6 +127,10 @@ class ImportadorDeArchivos
                 }
             }
         });
+
+        if ($tipo === 'puntos' && $resultado['creados'] > 0) {
+            $this->puntosEnDemo->aplicar();
+        }
 
         return [...$resultado, 'credenciales' => $credenciales];
     }

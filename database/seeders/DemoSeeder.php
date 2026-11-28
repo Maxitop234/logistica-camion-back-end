@@ -18,6 +18,30 @@ use RuntimeException;
 class DemoSeeder extends Seeder
 {
     /**
+     * Nombres de los puntos de ejemplo, para retirarlos cuando se importen los reales.
+     *
+     * @var list<string>
+     */
+    public const NOMBRES_DE_PUNTOS = [
+        'Plaza Aníbal Pinto',
+        'Hospital Regional de Temuco',
+        'Mercado Municipal de Temuco',
+        'Portal Temuco',
+        'Universidad de La Frontera',
+        'Parque Estadio Germán Becker',
+        'Villa Los Ríos',
+        'Feria Pinto',
+        'Sector Santa Rosa',
+        'Costanera del Cautín',
+        'Condominio Los Pablos',
+        'Sector Pueblo Nuevo',
+        'Sector Pedro de Valdivia',
+        'Municipalidad de Padre Las Casas',
+        'Pulmahue Padre Las Casas',
+        'Parque Corcolén Padre Las Casas',
+    ];
+
+    /**
      * Seeder exclusivo del ambiente de demostración (`APP_DEMO_MODE=true`).
      * Crea una única cuenta administradora («Administración EcoRuta»), los 2
      * choferes de demostración (Nelson Ponce y Maximiliano González), 3 camiones
@@ -50,7 +74,10 @@ class DemoSeeder extends Seeder
         $choferes = $this->crearChoferesDemo($choferPassword, $admin->user_id);
         $this->crearCamionesDemo($choferes);
         $this->call(SectorSeeder::class);
-        $this->crearPuntosDemo($admin->user);
+        // Con puntos importados ya no se vuelven a sembrar los de ejemplo.
+        if (! Punto::whereNotNull('codigo_externo')->exists()) {
+            $this->crearPuntosDemo($admin->user);
+        }
     }
 
     private function crearAdministradorDemo(string $email, string $password): Administrador
