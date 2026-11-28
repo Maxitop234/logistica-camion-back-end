@@ -58,7 +58,7 @@ erDiagram
 `id`, `user_id` (único → `users`, cascade), `nombre_completo` (text), `cargo`, `telefono`, timestamps.
 
 ### `choferes`
-`id`, `user_id` (único → `users`, cascade), `nombre_cifrado` (text, `encrypted`), `rut_hash` (único, HMAC-SHA256 del RUT normalizado con `APP_KEY`), `licencia_clase` (por defecto `A4`), `telefono_cifrado` (`encrypted`), `disponible` (bool), timestamps.
+`id`, `user_id` (único → `users`, cascade), `nombre_cifrado` (text, `encrypted`), `rut_hash` (único, HMAC-SHA256 del RUT normalizado con `APP_KEY`), `licencia_clase` (nullable: `null` = pendiente; se fija al crear o al verificar), `telefono_cifrado` (`encrypted`), `disponible` (bool), timestamps.
 > Con BE-12, `licencia_clase` pasa a reflejar la licencia **verificada** vigente (copia desnormalizada de `licencias_conducir`).
 
 ### `camiones`

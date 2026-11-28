@@ -70,7 +70,7 @@ test('restablecer la contraseña del chofer la entrega una vez, fuerza el cambio
 
     $clave = $this->postJson("/api/v1/choferes/{$chofer->id}/restablecer-password")->assertOk()->json('password');
 
-    expect(strlen($clave))->toBe(16);
+    expect($clave)->toMatch('/^[a-km-np-zA-HJ-NP-Z2-9]{12}$/');
     $user = $chofer->user->fresh();
     expect(Hash::check($clave, $user->password))->toBeTrue()->and($user->debe_cambiar_password)->toBeTrue()->and($user->tokens()->count())->toBe(0);
     $log = AuditLog::where('accion', 'chofer_password_restablecida')->first();

@@ -34,7 +34,7 @@ test('el hash del rut es hmac con la clave de la aplicacion', function () {
         ->not->toBe(hash('sha256', '123456789'));
 });
 
-test('licencia_clase es A4 y disponible es true por defecto', function () {
+test('la clase de licencia queda pendiente y disponible es true por defecto', function () {
     $user = User::factory()->create();
 
     DB::table('choferes')->insert([
@@ -45,7 +45,7 @@ test('licencia_clase es A4 y disponible es true por defecto', function () {
 
     $chofer = Chofer::where('user_id', $user->id)->first();
 
-    expect($chofer->licencia_clase)->toBe('A4')
+    expect($chofer->licencia_clase)->toBeNull()
         ->and($chofer->disponible)->toBeTrue()
         ->and($chofer->telefono_cifrado)->toBeNull();
 });

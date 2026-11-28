@@ -167,7 +167,7 @@ Comandos (solo con acceso al servidor): `php artisan ecoruta:restablecer-admin {
 | Acción | Cuerpo / reglas | Respuesta |
 |---|---|---|
 | `GET /choferes` | — | `200 {data: Chofer[]}` |
-| `POST /choferes` | `email` (único), `password` (≥ 10, no común; ver 3.2b), `debe_cambiar_password` (por defecto `true`), `nombre`, `rut` (módulo 11 y único por HMAC; **no se devuelve**), `licencia_clase` (`A1`–`A5`, `B`–`F`; por defecto `A4`), `telefono` | `201`; crea `users` (rol `chofer`) y `choferes` en una transacción |
+| `POST /choferes` | `email` (único), `password` (≥ 10, no común; ver 3.2b), `debe_cambiar_password` (por defecto `true`), `nombre`, `rut` (módulo 11 y único por HMAC; **no se devuelve**), `licencia_clase` (opcional: `A1`–`A5`, `B`–`F`; `null` = pendiente, valor por defecto), `telefono` | `201`; crea `users` (rol `chofer`) y `choferes` en una transacción |
 | `PUT /choferes/{id}` | `email` (único; al cambiarlo se revocan sus tokens), `nombre`, `telefono`, `licencia_clase`, `disponible` | `200` |
 | `POST /choferes/{id}/restablecer-password` | — | `200 {password, debe_cambiar_password: true}`; la contraseña temporal se entrega **una sola vez**, revoca sus tokens y audita (`chofer_password_restablecida`, sin la clave). `403` si es cuenta demo protegida |
 | `DELETE /choferes/{id}` | Cuerpo opcional `{motivo}` (hoy se ignora, BE-02) | `204`; desactiva la cuenta, revoca sus tokens y libera el camión |
@@ -259,7 +259,7 @@ Un tramo se identifica por la celda (~100 m) donde empieza y termina el desvío 
 | `documento_licencia` | Archivo PDF, JPG o PNG ≤ `LICENCIAS_MAX_KB` (fotografía de ambas caras) |
 | `certificado_hoja_vida` | Opcional, PDF del Registro Civil (hoja de vida del conductor) |
 
-`POST /choferes/{chofer}/licencia/verificar` `{ "resultado": "verificada" | "rechazada", "observacion": "…" }`. Registra quién y cuándo verificó, y deja un registro en `audit_logs`.
+`POST /choferes/{chofer}/licencia/verificar` `{ "licencia_clase": "A4" }` (clase obligatoria; el rechazo usa `/licencia/rechazar`). Registra quién y cuándo verificó, y deja un registro en `audit_logs`.
 
 **Recurso `Licencia`:** `{id, clase, fecha_proximo_control, municipalidad, estado: "pendiente"|"verificada"|"rechazada"|"vencida", verificada_por: {id, nombre}|null, verificada_en, observacion, documentos: {licencia_url, certificado_url}}`. Las URL son temporales y firmadas (5 min).
 

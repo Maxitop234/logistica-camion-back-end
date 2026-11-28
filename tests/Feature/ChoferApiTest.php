@@ -31,7 +31,7 @@ test('crea usuario con rol chofer y perfil con datos cifrados en una sola operac
         ->assertCreated()
         ->assertJsonPath('data.nombre', 'Juan Pérez')
         ->assertJsonPath('data.email', 'nuevo@example.com')
-        ->assertJsonPath('data.licencia_clase', 'A4');
+        ->assertJsonPath('data.licencia_clase', null);
 
     $user = User::where('email', 'nuevo@example.com')->first();
     $raw = DB::table('choferes')->where('id', $respuesta->json('data.id'))->first();

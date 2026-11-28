@@ -14,16 +14,21 @@ class GestorDeCuentas
 
     public const MENSAJE_DEMO = 'No disponible en la demostración.';
 
+    private const LARGO_GENERADA = 12;
+
     /**
-     * Contraseña aleatoria de 16 caracteres sin símbolos ambiguos.
+     * Contraseña aleatoria legible: sin símbolos ni caracteres que se confundan
+     * (0/O, 1/l/I) y siempre con minúsculas, mayúsculas y números.
      */
     public function generarPassword(): string
     {
-        $clave = '';
         $max = strlen(self::ALFABETO) - 1;
-        for ($i = 0; $i < 16; $i++) {
-            $clave .= self::ALFABETO[random_int(0, $max)];
-        }
+        do {
+            $clave = '';
+            for ($i = 0; $i < self::LARGO_GENERADA; $i++) {
+                $clave .= self::ALFABETO[random_int(0, $max)];
+            }
+        } while (! preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])/', $clave));
 
         return $clave;
     }

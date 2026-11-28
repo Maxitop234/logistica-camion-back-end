@@ -61,7 +61,7 @@ class ChoferController extends Controller
             return $user->chofer()->create([
                 'nombre_cifrado' => $datos['nombre'],
                 'rut_hash' => Chofer::hashRut($datos['rut']),
-                'licencia_clase' => $datos['licencia_clase'] ?? 'A4',
+                'licencia_clase' => $datos['licencia_clase'] ?? null,
                 'telefono_cifrado' => $datos['telefono'] ?? null,
             ]);
         });

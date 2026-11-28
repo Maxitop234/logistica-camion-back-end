@@ -225,7 +225,7 @@ test('flujo completo de solicitud de borrado, rechazo, aprobacion y eliminacion 
 test('el administrador verifica la licencia con trazabilidad y tambien puede destrabar una verificada', function () {
     // Sin PDF no se puede verificar.
     $this->actingAs($this->admin, 'sanctum')
-        ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/verificar")
+        ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/verificar", ['licencia_clase' => 'A4'])
         ->assertUnprocessable();
 
     $this->actingAs($this->choferUser, 'sanctum')
@@ -236,7 +236,7 @@ test('el administrador verifica la licencia con trazabilidad y tambien puede des
 
     // Verificación manual por el administrador.
     $this->actingAs($this->admin, 'sanctum')
-        ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/verificar")
+        ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/verificar", ['licencia_clase' => 'A4'])
         ->assertOk()
         ->assertJsonPath('data.licencia.estado', 'verificada')
         ->assertJsonPath('data.licencia.verificada_por.nombre', 'María Administradora');

@@ -35,7 +35,7 @@ class StoreChoferRequest extends FormRequest
                     }
                 },
             ],
-            'licencia_clase' => ['sometimes', Rule::in(['A1', 'A2', 'A3', 'A4', 'A5', 'B', 'C', 'D', 'E', 'F'])],
+            'licencia_clase' => ['sometimes', 'nullable', Rule::in(Chofer::CLASES_LICENCIA)],
             'telefono' => ['nullable', 'string', 'max:20'],
         ];
     }

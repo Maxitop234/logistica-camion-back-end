@@ -50,7 +50,7 @@ test('admin recibe alerta de PDF pendiente de revision y puede verificar y desve
 
     // Admin verifica -> sale de pendientes_revision y notifica al chofer.
     $this->actingAs($this->admin, 'sanctum')
-        ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/verificar")
+        ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/verificar", ['licencia_clase' => 'A4'])
         ->assertOk()
         ->assertJsonPath('data.licencia.estado', 'verificada');
 
@@ -226,7 +226,7 @@ test('admin rechaza licencia en revision con motivo, elimina pdf, audita, notifi
 
     // No se puede rechazar una licencia ya verificada.
     $this->actingAs($this->admin, 'sanctum')
-        ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/verificar")
+        ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/verificar", ['licencia_clase' => 'A4'])
         ->assertOk();
 
     $this->actingAs($this->admin, 'sanctum')

@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
  * @property int $user_id
  * @property string $nombre_cifrado
  * @property string $rut_hash
- * @property string $licencia_clase
+ * @property string|null $licencia_clase
  * @property string|null $telefono_cifrado
  * @property bool $disponible
  * @property string $licencia_estado
@@ -74,6 +74,9 @@ class Chofer extends Model
     public const LICENCIA_VERIFICADA = 'verificada';
 
     public const LICENCIA_RECHAZADA = 'rechazada';
+
+    /** @var array<int, string> */
+    public const CLASES_LICENCIA = ['A1', 'A2', 'A3', 'A4', 'A5', 'B', 'C', 'D', 'E', 'F'];
 
     /** @var array<int, string> */
     public const AVATAR_PEINADOS = ['corto', 'largo', 'ondas', 'mono', 'rizado', 'rapado'];

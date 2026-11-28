@@ -57,9 +57,12 @@ class LicenciaChoferResource extends JsonResource
             return null;
         }
 
-        $nombre = $user->relationLoaded('administrador') && $user->administrador !== null
-            ? $user->administrador->nombre_completo
-            : $user->name;
+        // `users.name` no es un nombre real para los choferes: se usa su perfil.
+        $nombre = match (true) {
+            $user->role === 'chofer' => $user->chofer->nombre_cifrado ?? $user->email,
+            $user->relationLoaded('administrador') && $user->administrador !== null => $user->administrador->nombre_completo,
+            default => $user->name,
+        };
 
         return [
             'id' => $user->id,

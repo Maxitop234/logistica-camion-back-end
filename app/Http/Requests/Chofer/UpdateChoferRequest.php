@@ -28,7 +28,7 @@ class UpdateChoferRequest extends FormRequest
         return [
             'email' => ['sometimes', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->route('chofer') instanceof Chofer ? $this->route('chofer')->user_id : null)],
             'nombre' => ['sometimes', 'string', 'max:255'],
-            'licencia_clase' => ['sometimes', Rule::in(['A1', 'A2', 'A3', 'A4', 'A5', 'B', 'C', 'D', 'E', 'F'])],
+            'licencia_clase' => ['sometimes', 'nullable', Rule::in(Chofer::CLASES_LICENCIA)],
             'telefono' => ['sometimes', 'nullable', 'string', 'max:20'],
             'disponible' => ['sometimes', 'boolean'],
         ];

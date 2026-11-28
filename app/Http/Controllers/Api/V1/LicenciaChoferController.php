@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Licencia\RechazarLicenciaChoferRequest;
 use App\Http\Requests\Licencia\StoreSolicitudBorradoLicenciaRequest;
 use App\Http\Requests\Licencia\UploadLicenciaChoferRequest;
+use App\Http\Requests\Licencia\VerificarLicenciaChoferRequest;
 use App\Http\Resources\ChoferResource;
 use App\Http\Resources\LicenciaChoferResource;
 use App\Http\Resources\SolicitudBorradoLicenciaResource;
@@ -222,7 +223,7 @@ class LicenciaChoferController extends Controller
     /**
      * Marca manualmente la licencia de un chofer como verificada.
      */
-    public function verificar(Request $request, Chofer $chofer): ChoferResource|JsonResponse
+    public function verificar(VerificarLicenciaChoferRequest $request, Chofer $chofer): ChoferResource|JsonResponse
     {
         if (! $chofer->tieneArchivoLicencia()) {
             return response()->json([
@@ -232,6 +233,7 @@ class LicenciaChoferController extends Controller
 
         DB::transaction(function () use ($chofer, $request): void {
             $chofer->update([
+                'licencia_clase' => $request->validated('licencia_clase'),
                 'licencia_estado' => Chofer::LICENCIA_VERIFICADA,
                 'licencia_verificada_por_user_id' => $request->user()->id,
                 'licencia_verificada_en' => now(),
@@ -244,6 +246,7 @@ class LicenciaChoferController extends Controller
             AuditLog::registrar('licencia_verificada', $request->user(), $request, [
                 'chofer_id' => $chofer->id,
                 'sha256' => $chofer->licencia_archivo_sha256,
+                'licencia_clase' => $chofer->licencia_clase,
             ]);
 
             NotificacionChofer::crear(
