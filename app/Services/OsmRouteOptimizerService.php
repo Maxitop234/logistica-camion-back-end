@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Punto;
+use App\Services\Rutas\MejoraLocalDeOrden;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
@@ -96,6 +97,9 @@ class OsmRouteOptimizerService
 
         // Si OSRM no entregó la matriz tampoco se le pide el trazado: el chofer no espera un segundo timeout.
         $porCalles = $distancias === null ? null : $this->rutaOsrm($secuencia, $origenLat, $origenLng, $salida);
+        if ($porCalles !== null) {
+            $porCalles = $this->conOrdenMejorado($porCalles, $lista, $secuencia, $distancias, $origenLat, $origenLng, $salida);
+        }
 
         return $porCalles ?? $this->trazadoLocal(
             $secuencia,
@@ -105,6 +109,47 @@ class OsmRouteOptimizerService
             self::PLANTA_LNG,
             $salida,
         );
+    }
+
+    /**
+     * Mejora local del orden sobre la misma matriz (inicio en el chofer, fin en
+     * la planta). Se adopta solo si el trazado real por calles resulta más corto.
+     *
+     * @param  Optimizacion  $actual
+     * @param  Collection<int, Punto>  $lista
+     * @param  array<int, Punto>  $secuencia
+     * @param  array<int, array<int, float|null>>  $distancias  origen en 0, puntos en 1..N, planta en N+1
+     * @return Optimizacion
+     */
+    private function conOrdenMejorado(
+        array $actual,
+        Collection $lista,
+        array $secuencia,
+        array $distancias,
+        float $origenLat,
+        float $origenLng,
+        CarbonInterface $salida,
+    ): array {
+        $indices = [];
+        foreach ($lista->values() as $i => $punto) {
+            $indices[spl_object_id($punto)] = $i + 1;
+        }
+        $orden = array_values(array_map(static fn (Punto $p): int => $indices[spl_object_id($p)], $secuencia));
+        $mejorado = MejoraLocalDeOrden::mejorar($orden, $distancias, 0, $lista->count() + 1);
+        if ($mejorado === $orden) {
+            return $actual;
+        }
+
+        $porIndice = array_flip($indices);
+        $puntos = $lista->keyBy(static fn (Punto $p): int => spl_object_id($p));
+        $alternativa = $this->rutaOsrm(
+            array_map(static fn (int $i): Punto => $puntos[$porIndice[$i]], $mejorado),
+            $origenLat,
+            $origenLng,
+            $salida,
+        );
+
+        return $alternativa !== null && $alternativa['distancia_km'] < $actual['distancia_km'] ? $alternativa : $actual;
     }
 
     /**
@@ -156,8 +201,8 @@ class OsmRouteOptimizerService
     }
 
     /**
-     * Matriz de distancias por calle (metros) entre el origen (fila y columna 0)
-     * y los puntos (1..N). Una celda es null cuando OSRM no encontró camino.
+     * Matriz de distancias por calle (metros) entre el origen (fila y columna 0),
+     * los puntos (1..N) y la planta (N+1). Una celda es null sin camino.
      *
      * @param  Collection<int, Punto>  $puntos
      * @return array<int, array<int, float|null>>|null
@@ -166,12 +211,12 @@ class OsmRouteOptimizerService
     {
         $json = $this->consultarOsrm(
             'table',
-            [[$origenLat, $origenLng], ...self::coordenadas($puntos)],
+            [[$origenLat, $origenLng], ...self::coordenadas($puntos), [self::PLANTA_LAT, self::PLANTA_LNG]],
             ['annotations' => 'distance'],
         );
 
         $matriz = $json['distances'] ?? null;
-        $tamano = $puntos->count() + 1;
+        $tamano = $puntos->count() + 2;
         if (! is_array($matriz) || count($matriz) !== $tamano) {
             return null;
         }

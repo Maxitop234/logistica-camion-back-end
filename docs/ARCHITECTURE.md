@@ -188,3 +188,8 @@ Actualizar los diagramas con estos cambios es la tarea DOC-02.
 | Nombres de tablas | `usuarios`, `puntos_reciclaje`, `paradas_ruta`, `telemetria_gps`, `lecturas_sensor_iot` | `users`, `puntos`, `ruta_puntos`, `ubicaciones_gps`, `lecturas_iot` | Convención de Laravel; equivalencias en [DATA_MODEL.md](DATA_MODEL.md) |
 | Coordenadas | `GEOMETRY(Point/LineString, 4326)` | `decimal(10,7)` en `camiones`; PostGIS habilitado para las columnas geográficas nuevas (BE-01, BE-03) | Los clientes reciben latitud y longitud decimales |
 | Panel web | "Aplicación web" sin tecnología explícita | Flutter web (misma base de código que la app) | [ADR-0002 del front-end](../../logistica_camion_front_end/docs/ADR/0002-flutter-base-unica-web-y-movil.md) |
+
+## Orden de las paradas
+
+1. Al generar, OSRM `/trip` propone el orden (respaldo: vecino más cercano en línea recta) y `/route` entrega el trazado.
+2. Al iniciar, vecino más cercano desde la posición del chofer sobre la matriz `/table`; luego una mejora local (2-opt y Or-opt, `App\Services\Rutas\MejoraLocalDeOrden`) sobre esa misma matriz, con inicio en el chofer y fin en la planta. El orden mejorado se usa solo si el trazado real de `/route` es más corto.
