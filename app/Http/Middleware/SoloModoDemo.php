@@ -15,7 +15,7 @@ class SoloModoDemo
     public function handle(Request $request, Closure $next): Response
     {
         if (! config('app.demo_mode')) {
-            return response()->json(['message' => 'Esta función solo existe en el modo demostración.'], 403);
+            return response()->json(['message' => 'Esta función no está disponible en este ambiente.'], 403);
         }
 
         return $next($request);

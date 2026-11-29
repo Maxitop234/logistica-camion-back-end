@@ -220,7 +220,7 @@ test('las cuentas demo protegidas no cambian contraseña ni activan 2FA', functi
     Sanctum::actingAs($admin);
 
     $this->postJson('/api/v1/auth/password', ['password_actual' => 'password', 'password' => SEG_CLAVE_VALIDA, 'password_confirmation' => SEG_CLAVE_VALIDA])
-        ->assertForbidden()->assertJsonPath('message', 'No disponible en la demostración.');
+        ->assertForbidden()->assertJsonPath('message', 'No disponible para esta cuenta.');
     $this->postJson('/api/v1/auth/dos-pasos/iniciar')->assertForbidden();
     $this->getJson('/api/v1/auth/me')->assertJsonPath('data.cuenta_protegida', true);
 });

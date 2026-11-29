@@ -306,7 +306,7 @@ class GenerarHistorialDemoCommand extends Command
                             'hora_real_recoleccion' => $esOmitida ? null : $cursorReal,
                             'sync_uuid' => $this->uuidDeterminista($semilla, "rp-{$ruta->id}-{$punto->id}-{$secuencia}"),
                             'sincronizado_offline' => false,
-                            'observaciones' => $esOmitida ? 'Acceso vehicular bloqueado temporalmente (demo).' : null,
+                            'observaciones' => $esOmitida ? 'Acceso vehicular bloqueado temporalmente.' : null,
                         ]);
                         $paradasCreadas++;
 

@@ -39,7 +39,7 @@ class GpsController extends Controller
         );
         if ($contieneSimulado && ! config('app.demo_mode')) {
             return response()->json([
-                'message' => 'Las posiciones GPS simuladas están bloqueadas fuera del modo demostración.',
+                'message' => 'Las posiciones GPS de prueba están bloqueadas en este ambiente.',
             ], 403);
         }
 

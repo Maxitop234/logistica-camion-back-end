@@ -15,7 +15,7 @@ class SoloModoReal
     public function handle(Request $request, Closure $next): Response
     {
         if (config('app.demo_mode')) {
-            return response()->json(['message' => 'No disponible en la demostración.'], 403);
+            return response()->json(['message' => 'No disponible en este ambiente.'], 403);
         }
 
         return $next($request);

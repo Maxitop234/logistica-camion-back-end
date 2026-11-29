@@ -36,7 +36,7 @@ class RestablecerAdminCommand extends Command
         }
 
         if ($user->esCuentaDemoProtegida()) {
-            $this->error(GestorDeCuentas::MENSAJE_DEMO.' Esta cuenta de la demostración tiene credenciales fijas.');
+            $this->error(GestorDeCuentas::MENSAJE_DEMO.' Esta cuenta tiene credenciales fijas.');
 
             return self::FAILURE;
         }

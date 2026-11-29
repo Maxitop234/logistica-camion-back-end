@@ -177,9 +177,9 @@ class DemoSeeder extends Seeder
     private function crearCamionesDemo(array $choferes): void
     {
         $datos = [
-            ['DM1001', 'Hino', '500 (Demo)', 2022, 8000, 4.6, 95000, 'disponible', $choferes[0]->id],
-            ['DM2002', 'Isuzu', 'NPR (Demo)', 2021, 6000, 5.2, 82000, 'disponible', $choferes[1]->id],
-            ['DM3003', 'Mercedes-Benz', 'Atego (Demo)', 2023, 9500, 4.2, 105000, 'disponible', null],
+            ['DM1001', 'Hino', '500', 2022, 8000, 4.6, 95000, 'disponible', $choferes[0]->id],
+            ['DM2002', 'Isuzu', 'NPR', 2021, 6000, 5.2, 82000, 'disponible', $choferes[1]->id],
+            ['DM3003', 'Mercedes-Benz', 'Atego', 2023, 9500, 4.2, 105000, 'disponible', null],
         ];
 
         foreach ($datos as [$patente, $marca, $modelo, $anio, $capacidad, $rendimiento, $arriendo, $estado, $choferId]) {
@@ -214,21 +214,21 @@ class DemoSeeder extends Seeder
         $amanecer = 'Amanecer y Amanecer Alto';
 
         $puntos = [
-            ['Plaza Aníbal Pinto', 'Arturo Prat 696, Temuco', Punto::TIPO_CALLE, $centro, -38.7359, -72.5904, 64, 'ESP32-DEMO-01'],
-            ['Hospital Regional de Temuco', 'Manuel Montt 115, Temuco', Punto::TIPO_CALLE, $centro, -38.7368, -72.5965, 84, 'ESP32-DEMO-02'],
-            ['Mercado Municipal de Temuco', 'Aldunate 490, Temuco', Punto::TIPO_CALLE, $centro, -38.7386, -72.5878, 92, 'ESP32-DEMO-03'],
-            ['Portal Temuco', 'Av. Alemania 0671, Temuco', Punto::TIPO_CALLE, $sanMartin, -38.7355, -72.6155, 95, 'ESP32-DEMO-04'],
-            ['Universidad de La Frontera', 'Av. Francisco Salazar 01145, Temuco', Punto::TIPO_CALLE, $poniente, -38.7480, -72.6170, 88, 'ESP32-DEMO-05'],
-            ['Parque Estadio Germán Becker', 'Av. Pablo Neruda 01110, Temuco', Punto::TIPO_CALLE, $estadio, -38.7422, -72.6205, 76, 'ESP32-DEMO-06'],
-            ['Villa Los Ríos', 'Av. San Martín 01200, Temuco', Punto::TIPO_CONDOMINIO, $sanMartin, -38.7415, -72.6060, 58, 'ESP32-DEMO-07'],
-            ['Feria Pinto', 'Av. Barros Arana 1150, Temuco', Punto::TIPO_CALLE, $puebloNuevo, -38.7400, -72.5765, 94, 'ESP32-DEMO-08'],
-            ['Sector Santa Rosa', 'Av. Prieto Norte 0850, Temuco', Punto::TIPO_CALLE, $puebloNuevo, -38.7310, -72.5730, 32, 'ESP32-DEMO-09'],
+            ['Plaza Aníbal Pinto', 'Arturo Prat 696, Temuco', Punto::TIPO_CALLE, $centro, -38.7359, -72.5904, 64, 'ESP32-TCO-01'],
+            ['Hospital Regional de Temuco', 'Manuel Montt 115, Temuco', Punto::TIPO_CALLE, $centro, -38.7368, -72.5965, 84, 'ESP32-TCO-02'],
+            ['Mercado Municipal de Temuco', 'Aldunate 490, Temuco', Punto::TIPO_CALLE, $centro, -38.7386, -72.5878, 92, 'ESP32-TCO-03'],
+            ['Portal Temuco', 'Av. Alemania 0671, Temuco', Punto::TIPO_CALLE, $sanMartin, -38.7355, -72.6155, 95, 'ESP32-TCO-04'],
+            ['Universidad de La Frontera', 'Av. Francisco Salazar 01145, Temuco', Punto::TIPO_CALLE, $poniente, -38.7480, -72.6170, 88, 'ESP32-TCO-05'],
+            ['Parque Estadio Germán Becker', 'Av. Pablo Neruda 01110, Temuco', Punto::TIPO_CALLE, $estadio, -38.7422, -72.6205, 76, 'ESP32-TCO-06'],
+            ['Villa Los Ríos', 'Av. San Martín 01200, Temuco', Punto::TIPO_CONDOMINIO, $sanMartin, -38.7415, -72.6060, 58, 'ESP32-TCO-07'],
+            ['Feria Pinto', 'Av. Barros Arana 1150, Temuco', Punto::TIPO_CALLE, $puebloNuevo, -38.7400, -72.5765, 94, 'ESP32-TCO-08'],
+            ['Sector Santa Rosa', 'Av. Prieto Norte 0850, Temuco', Punto::TIPO_CALLE, $puebloNuevo, -38.7310, -72.5730, 32, 'ESP32-TCO-09'],
             ['Costanera del Cautín', 'Av. Los Poetas 0450, Temuco', Punto::TIPO_CALLE, $puebloNuevo, -38.7510, -72.5785, 22, null],
-            ['Condominio Los Pablos', 'Av. Los Pablos 01950, Temuco', Punto::TIPO_CONDOMINIO, $pedroDeValdivia, -38.7180, -72.6050, 91, 'ESP32-DEMO-10'],
-            ['Sector Pueblo Nuevo', 'Av. Rudecindo Ortega 01650, Temuco', Punto::TIPO_CALLE, $puebloNuevo, -38.7205, -72.5800, 62, 'ESP32-DEMO-11'],
-            ['Sector Pedro de Valdivia', 'Av. Pedro de Valdivia 01850, Temuco', Punto::TIPO_CONDOMINIO, $pedroDeValdivia, -38.7155, -72.6250, 29, 'ESP32-DEMO-12'],
-            ['Municipalidad de Padre Las Casas', 'Maquehue 1441, Padre Las Casas', Punto::TIPO_CALLE, $amanecer, -38.7700, -72.5950, 78, 'ESP32-DEMO-13'],
-            ['Pulmahue Padre Las Casas', 'Villa Alegre 0950, Padre Las Casas', Punto::TIPO_CONDOMINIO, $amanecer, -38.7745, -72.6080, 45, 'ESP32-DEMO-14'],
+            ['Condominio Los Pablos', 'Av. Los Pablos 01950, Temuco', Punto::TIPO_CONDOMINIO, $pedroDeValdivia, -38.7180, -72.6050, 91, 'ESP32-TCO-10'],
+            ['Sector Pueblo Nuevo', 'Av. Rudecindo Ortega 01650, Temuco', Punto::TIPO_CALLE, $puebloNuevo, -38.7205, -72.5800, 62, 'ESP32-TCO-11'],
+            ['Sector Pedro de Valdivia', 'Av. Pedro de Valdivia 01850, Temuco', Punto::TIPO_CONDOMINIO, $pedroDeValdivia, -38.7155, -72.6250, 29, 'ESP32-TCO-12'],
+            ['Municipalidad de Padre Las Casas', 'Maquehue 1441, Padre Las Casas', Punto::TIPO_CALLE, $amanecer, -38.7700, -72.5950, 78, 'ESP32-TCO-13'],
+            ['Pulmahue Padre Las Casas', 'Villa Alegre 0950, Padre Las Casas', Punto::TIPO_CONDOMINIO, $amanecer, -38.7745, -72.6080, 45, 'ESP32-TCO-14'],
             ['Parque Corcolén Padre Las Casas', 'Av. Guido Beck de Ramberga 0720, Padre Las Casas', Punto::TIPO_CALLE, $amanecer, -38.7662, -72.5872, 18, null],
         ];
 

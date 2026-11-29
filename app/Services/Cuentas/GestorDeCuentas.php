@@ -12,7 +12,7 @@ class GestorDeCuentas
 {
     private const ALFABETO = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-    public const MENSAJE_DEMO = 'No disponible en la demostración.';
+    public const MENSAJE_DEMO = 'No disponible para esta cuenta.';
 
     private const LARGO_GENERADA = 12;
 
