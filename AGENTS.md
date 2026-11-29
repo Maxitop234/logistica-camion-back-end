@@ -3,6 +3,13 @@
 Instrucciones para agentes de IA (Claude Code, OpenCode, Antigravity, etc.) que trabajen en este repositorio.
 La sección del proyecto (esta) manda sobre las guías genéricas de Laravel Boost que siguen más abajo.
 
+## ⚠️ Regla: sin atribución a la IA
+
+- Claude Code puede hacer commits y push a `main` **cuando Nelson lo pida**.
+- **Nunca** debe haber atribución a la IA en nada: ni `Co-Authored-By`, ni "Generated with", ni menciones a Claude, Anthropic o la IA en commits, mensajes, ramas, etiquetas, releases, notas de versión, README, código, comentarios ni documentos.
+- Antes de **cada** commit y **cada** push se verifica que se cumpla y que el autor sea el usuario de git de Nelson. Si algo no cumple, detenerse y avisar.
+- Los hooks de `scripts/git-hooks/` lo hacen cumplir (instalar con `scripts/instalar-hooks.sh`).
+
 ## 1. Contexto en 30 segundos
 
 - **Qué es:** API REST (`/api/v1`) de EcoRuta Temuco para Somos Terranova. Genera rutas de recolección según el llenado real de los puntos de reciclaje, rastrea la flota por GPS del teléfono del chofer y calcula KPI con metas.

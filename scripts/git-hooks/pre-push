@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Revisa cada commit y etiqueta por subir: sin atribución a herramientas de IA
+# y con el autor configurado al instalar (git config hooks.autorEmail).
+set -euo pipefail
+
+remoto=$1
+patron='co-authored-by|claude|anthropic|generated with'
+autor=$(git config hooks.autorEmail || true)
+if [[ -z $autor ]]; then
+    echo "Push rechazado: falta hooks.autorEmail (ejecuta scripts/instalar-hooks.sh)." >&2
+    exit 1
+fi
+
+fallos=0
+rechazar() {
+    echo "Push rechazado: $*" >&2
+    fallos=1
+}
+
+while read -r ref_local sha_local ref_remota _; do
+    # Borrado de una referencia remota: no sube commits.
+    [[ $sha_local =~ ^0+$ ]] && continue
+
+    if grep -qiE "$patron" <<<"$ref_local $ref_remota"; then
+        rechazar "el nombre de la referencia $ref_remota no está permitido."
+    fi
+    if [[ $(git cat-file -t "$sha_local") == tag ]] &&
+        git cat-file tag "$sha_local" | grep -qiE "$patron"; then
+        rechazar "la etiqueta $ref_local contiene atribución."
+    fi
+
+    commits=$(git rev-list "$sha_local" --not --remotes="$remoto")
+    for commit in $commits; do
+        corto=$(git log -1 --format='%h %s' "$commit")
+        if git log -1 --format=%B "$commit" | grep -qiE "$patron"; then
+            rechazar "el mensaje tiene atribución: $corto"
+        fi
+        if [[ $(git log -1 --format=%ae "$commit") != "$autor" ]]; then
+            rechazar "autor distinto del configurado: $corto"
+        fi
+    done
+done
+
+exit "$fallos"

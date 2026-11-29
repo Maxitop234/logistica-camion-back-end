@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Rechaza mensajes de commit con atribución a herramientas de IA.
+set -euo pipefail
+
+patron='co-authored-by|claude|anthropic|generated with'
+
+# Se ignoran los comentarios y el diff que agrega `git commit -v`.
+mensaje=$(sed -e '/^# -\{8,\} >8 -\{8,\}/,$d' -e '/^#/d' "$1")
+
+if grep -qiE "$patron" <<<"$mensaje"; then
+    echo "Commit rechazado: el mensaje contiene atribución a herramientas de IA:" >&2
+    grep -iE "$patron" <<<"$mensaje" >&2
+    exit 1
+fi
