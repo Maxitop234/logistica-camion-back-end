@@ -101,8 +101,10 @@ class CreadorDeRutas
     /**
      * Crea todas las rutas o ninguna. Las que no tienen origen conocido quedan
      * «pendientes de ubicación»: reservan sus puntos sin calcular el recorrido.
+     * Las que traen `seleccion` en vez de puntos no reservan nada: los eligen al
+     * conocerse el GPS (ver `ActivadorDeRutaPendiente`).
      *
-     * @param  list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>, origen?: array<string, mixed>|null, destino?: array<string, mixed>|null}>  $planes
+     * @param  list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>, origen?: array<string, mixed>|null, destino?: array<string, mixed>|null, seleccion?: array{criterio: string, cantidad: int, priorizar_lleno: bool}|null}>  $planes
      * @return list<Ruta>
      *
      * @throws RutaNoDisponible
@@ -111,6 +113,9 @@ class CreadorDeRutas
     {
         foreach ($planes as $plan) {
             $this->validarPareja($plan['chofer'], $plan['camion']);
+            if ($plan['puntos']->count() > OsmRouteOptimizerService::MAX_PARADAS_POR_RUTA) {
+                throw new RutaNoDisponible('Una ruta admite como máximo '.OsmRouteOptimizerService::MAX_PARADAS_POR_RUTA.' paradas.');
+            }
         }
 
         // OSRM se consulta fuera de la transacción: no debe retener bloqueos.
@@ -163,6 +168,7 @@ class CreadorDeRutas
                     // Los puntos excluidos se reparten para que el ahorro no se cuente varias veces.
                     $excluidosDeEsta = intdiv($excluidos, $reparto) + ($i < $excluidos % $reparto ? 1 : 0);
                     $cantidad = $plan['puntos']->count();
+                    $seleccion = $plan['seleccion'] ?? null;
 
                     $ruta = Ruta::create([
                         'camion_id' => $plan['camion']->id,
@@ -178,6 +184,9 @@ class CreadorDeRutas
                         'encoded_polyline' => $calculo['encoded_polyline'] ?? null,
                         ...$origen?->columnas('origen') ?? ['origen_tipo' => Extremo::GPS, 'origen_nombre' => Extremo::NOMBRE_GPS],
                         ...$destino->columnas('destino'),
+                        'seleccion_criterio' => $seleccion['criterio'] ?? null,
+                        'seleccion_cantidad' => $seleccion['cantidad'] ?? null,
+                        'seleccion_priorizar_lleno' => $seleccion['priorizar_lleno'] ?? null,
                     ]);
 
                     // Sin origen el orden es provisional y no hay tramos todavía.

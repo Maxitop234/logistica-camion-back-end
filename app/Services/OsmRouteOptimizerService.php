@@ -27,6 +27,12 @@ use Throwable;
  */
 class OsmRouteOptimizerService
 {
+    /** Coordenadas que admiten `/trip` y `/table` en el servidor OSRM de demostración. */
+    private const MAX_COORDENADAS_OSRM = 100;
+
+    /** Paradas de una ruta: el máximo de OSRM menos el origen y el destino. */
+    public const MAX_PARADAS_POR_RUTA = self::MAX_COORDENADAS_OSRM - 2;
+
     public const PLANTA_LAT = -38.7655;
 
     public const PLANTA_LNG = -72.5865;
