@@ -27,7 +27,8 @@ final class Campos
             'capacidad_kg' => ['etiqueta' => 'Capacidad (kg)', 'obligatorio' => true, 'alias' => ['capacidad kg', 'capacidad', 'carga kg', 'capacidad de carga', 'kg']],
             'rendimiento_km_l' => ['etiqueta' => 'Rendimiento (km/L)', 'obligatorio' => false, 'alias' => ['rendimiento km l', 'rendimiento', 'km l', 'km por litro']],
             'arrendado' => ['etiqueta' => 'Arrendado (sí/no)', 'obligatorio' => false, 'alias' => ['arrendado', 'es arrendado', 'arriendo si no']],
-            'costo_arriendo_diario' => ['etiqueta' => 'Arriendo diario (CLP)', 'obligatorio' => false, 'alias' => ['costo arriendo diario', 'arriendo diario', 'costo de arriendo', 'arriendo', 'valor arriendo']],
+            'arriendo_monto' => ['etiqueta' => 'Monto del arriendo (CLP)', 'obligatorio' => false, 'alias' => ['monto del arriendo clp', 'monto del arriendo', 'monto arriendo', 'costo arriendo diario', 'arriendo diario clp', 'arriendo diario', 'costo de arriendo', 'arriendo', 'valor arriendo']],
+            'arriendo_periodo' => ['etiqueta' => 'Periodo del arriendo (día/semana/mes)', 'obligatorio' => false, 'alias' => ['periodo del arriendo', 'periodo arriendo', 'periodo de arriendo', 'periodo']],
         ],
         'puntos' => [
             'nombre' => ['etiqueta' => 'Nombre', 'obligatorio' => true, 'alias' => ['nombre', 'title', 'titulo', 'name', 'nombre punto', 'punto']],

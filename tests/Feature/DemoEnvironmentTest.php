@@ -50,7 +50,7 @@ test('en modo demostracion queda una sola cuenta administradora, 2 choferes real
     expect($nombresChoferes)->toBe(['Maximiliano González', 'Nelson Ponce']);
 
     expect(Camion::count())->toBe(3)
-        ->and(Camion::whereNotNull('rendimiento_km_l')->whereNotNull('costo_arriendo_diario')->count())->toBe(3);
+        ->and(Camion::whereNotNull('rendimiento_km_l')->whereNotNull('arriendo_monto')->count())->toBe(3);
 
     $puntos = Punto::all();
     expect($puntos->count())->toBe(16);

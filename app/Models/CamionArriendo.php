@@ -13,12 +13,13 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $camion_id
  * @property bool $arrendado
- * @property int|null $costo_diario
+ * @property int|null $monto
+ * @property string $periodo
  * @property Carbon|null $vigente_desde
  * @property Carbon|null $vigente_hasta
  */
 #[Table('camion_arriendos')]
-#[Fillable(['camion_id', 'arrendado', 'costo_diario', 'vigente_desde', 'vigente_hasta'])]
+#[Fillable(['camion_id', 'arrendado', 'monto', 'periodo', 'vigente_desde', 'vigente_hasta'])]
 class CamionArriendo extends Model
 {
     /**
@@ -28,7 +29,7 @@ class CamionArriendo extends Model
     {
         return [
             'arrendado' => 'boolean',
-            'costo_diario' => 'integer',
+            'monto' => 'integer',
             'vigente_desde' => 'date:Y-m-d',
             'vigente_hasta' => 'date:Y-m-d',
         ];

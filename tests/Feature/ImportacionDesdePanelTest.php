@@ -128,7 +128,7 @@ it('importa camiones desde Excel y descarta patentes repetidas', function () {
     ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.creados', 1)->assertJsonPath('data.omitidos', 1);
 
     $camion = Camion::where('patente', 'BB2222')->sole();
-    expect((float) $camion->capacidad_kg)->toBe(5500.0)->and($camion->arrendado)->toBeFalse()->and($camion->costo_arriendo_diario)->toBeNull();
+    expect((float) $camion->capacidad_kg)->toBe(5500.0)->and($camion->arrendado)->toBeFalse()->and($camion->arriendo_monto)->toBeNull();
 });
 
 it('rechaza archivos no permitidos y a los no administradores', function () {

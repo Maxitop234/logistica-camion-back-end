@@ -2,6 +2,7 @@
 
 namespace App\Services\Exportaciones;
 
+use App\Enums\PeriodoDeArriendo;
 use App\Models\Camion;
 use App\Models\CargaCombustible;
 use App\Models\Chofer;
@@ -90,13 +91,14 @@ class CatalogoDeConjuntos
                 $c->anio,
                 (float) $c->capacidad_kg,
                 (bool) $c->arrendado,
-                $c->costo_arriendo_diario,
+                $c->arriendo_monto,
+                $c->arriendo_monto === null ? null : PeriodoDeArriendo::from($c->arriendo_periodo)->etiqueta(),
                 $c->rendimiento_km_l !== null ? (float) $c->rendimiento_km_l : null,
                 $c->estado_operativo,
                 $c->choferActual?->nombre_cifrado,
             ]);
 
-        return $this->tabla('Camiones', ['ID', 'Patente', 'Marca', 'Modelo', 'Año', 'Capacidad (kg)', 'Arrendado', 'Arriendo diario (CLP)', 'Rendimiento (km/L)', 'Estado', 'Chofer asignado'], $filas);
+        return $this->tabla('Camiones', ['ID', 'Patente', 'Marca', 'Modelo', 'Año', 'Capacidad (kg)', 'Arrendado', 'Monto del arriendo (CLP)', 'Periodo del arriendo', 'Rendimiento (km/L)', 'Estado', 'Chofer asignado'], $filas);
     }
 
     private function puntos(): Tabla

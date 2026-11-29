@@ -459,11 +459,11 @@ Las definiciones, fórmulas y metas de KPI-01 a KPI-06 están en [ADR-0009](ADR/
 
 ## Arriendo de camiones
 
-`camiones` incluye `arrendado` (bool, por defecto `true`); un camión propio (`false`) queda sin `costo_arriendo_diario`.
+`camiones` incluye `arrendado` (bool, por defecto `true`), `arriendo_monto` (entero en pesos o `null`) y `arriendo_periodo` (`dia`, `semana` o `mes`; por defecto `dia`). Un camión propio (`arrendado: false`) queda sin monto.
 
-`PATCH /camiones/masivo` (administrador): `{ "camion_ids": [..], "capacidad_kg"?, "costo_arriendo_diario"?, "arrendado"? }` (al menos un dato). Responde la lista de camiones.
+`PATCH /camiones/masivo` (administrador): `{ "camion_ids": [..], "capacidad_kg"?, "arriendo_monto"?, "arriendo_periodo"?, "arrendado"? }` (al menos un dato; monto y periodo van juntos). Responde la lista de camiones.
 
-Cada cambio de condición o costo queda en `camion_arriendos` con vigencia desde/hasta: los KPI de costo usan el valor vigente en cada fecha y no suman arriendo de camiones propios.
+Cada cambio de condición, monto o periodo (y cada baja o reactivación) queda en `camion_arriendos` con vigencia desde/hasta. Los KPI cuentan todos los días del período en que el camión estuvo arrendado y activo, con la tarifa vigente en cada fecha: diaria = monto; semanal = monto ÷ 7; mensual = monto ÷ días de ese mes.
 
 ## Cargas de combustible
 

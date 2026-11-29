@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\PeriodoDeArriendo;
 use App\Support\DiaDeNegocio;
+use Carbon\CarbonImmutable;
 use Database\Factories\CamionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -21,7 +23,8 @@ use Illuminate\Support\Carbon;
  * @property int $anio
  * @property string $capacidad_kg
  * @property string|null $rendimiento_km_l
- * @property int|null $costo_arriendo_diario
+ * @property int|null $arriendo_monto
+ * @property string $arriendo_periodo
  * @property bool $arrendado
  * @property string $estado_operativo
  * @property int|null $chofer_actual_id
@@ -37,7 +40,7 @@ use Illuminate\Support\Carbon;
  */
 #[Table('camiones')]
 #[Fillable([
-    'patente', 'marca', 'modelo', 'anio', 'capacidad_kg', 'rendimiento_km_l', 'costo_arriendo_diario', 'arrendado',
+    'patente', 'marca', 'modelo', 'anio', 'capacidad_kg', 'rendimiento_km_l', 'arriendo_monto', 'arriendo_periodo', 'arrendado',
     'estado_operativo', 'chofer_actual_id',
     'motivo_desactivacion', 'desactivado_en', 'desactivado_por_user_id',
     'ultima_latitud', 'ultima_longitud', 'velocidad_actual_kmh', 'ultima_actualizacion_gps',
@@ -47,45 +50,78 @@ class Camion extends Model
     /** @use HasFactory<CamionFactory> */
     use HasFactory;
 
+    /** @var array<string, mixed> */
+    protected $attributes = ['arriendo_periodo' => 'dia'];
+
     protected static function booted(): void
     {
         // Un camión propio no tiene costo de arriendo.
         static::saving(function (Camion $camion): void {
             if ($camion->arrendado === false) {
-                $camion->costo_arriendo_diario = null;
+                $camion->arriendo_monto = null;
+                $camion->arriendo_periodo = PeriodoDeArriendo::Dia->value;
             }
         });
 
         static::saved(function (Camion $camion): void {
-            if ($camion->wasRecentlyCreated || $camion->wasChanged(['arrendado', 'costo_arriendo_diario'])) {
+            if ($camion->wasRecentlyCreated || $camion->wasChanged(['arrendado', 'arriendo_monto', 'arriendo_periodo', 'estado_operativo'])) {
                 $camion->registrarVigenciaDeArriendo();
             }
         });
     }
 
     /**
-     * Cierra el período de arriendo vigente (hasta ayer) y abre uno desde hoy,
-     * sin tocar los días anteriores. El primer registro rige desde siempre.
+     * Deja en el historial la condición que rige desde hoy. Un camión dado de
+     * baja figura como no arrendado, para que no sume costo mientras dure.
      */
     private function registrarVigenciaDeArriendo(): void
     {
-        $hoy = DiaDeNegocio::hoy();
-        $condicion = [
-            'arrendado' => (bool) ($this->arrendado ?? true),
-            'costo_diario' => $this->costo_arriendo_diario,
-        ];
+        $hoy = DiaDeNegocio::hoy()->format('Y-m-d');
+        $sinArriendo = ['arrendado' => false, 'monto' => null, 'periodo' => PeriodoDeArriendo::Dia->value];
+        $arrendado = (bool) ($this->arrendado ?? true) && $this->estado_operativo !== 'inactivo';
+
+        // Al reactivar, el tramo desde la baja queda registrado aunque la baja
+        // sea anterior a que el historial guardara las bajas.
+        $baja = $this->getOriginal('desactivado_en');
+        if ($this->getOriginal('estado_operativo') === 'inactivo' && $this->estado_operativo !== 'inactivo' && $baja !== null) {
+            $this->abrirVigencia($sinArriendo, DiaDeNegocio::fecha($baja));
+        }
+
+        $this->abrirVigencia($arrendado
+            ? ['arrendado' => true, 'monto' => $this->arriendo_monto, 'periodo' => $this->arriendo_periodo]
+            : $sinArriendo, $hoy);
+
+        $this->unsetRelation('arriendos');
+    }
+
+    /**
+     * Cierra el período vigente (hasta el día anterior) y abre otro desde
+     * [$desde], sin tocar los días previos. El primer registro rige desde siempre.
+     *
+     * @param  array{arrendado: bool, monto: int|null, periodo: string}  $condicion
+     */
+    private function abrirVigencia(array $condicion, string $desde): void
+    {
         $abierto = $this->arriendos()->whereNull('vigente_hasta')->first();
 
         if ($abierto === null) {
             $this->arriendos()->create($condicion);
-        } elseif ($abierto->vigente_desde?->format('Y-m-d') === $hoy->format('Y-m-d')) {
-            $abierto->update($condicion);
-        } else {
-            $abierto->update(['vigente_hasta' => $hoy->subDay()->format('Y-m-d')]);
-            $this->arriendos()->create([...$condicion, 'vigente_desde' => $hoy->format('Y-m-d')]);
+
+            return;
         }
 
-        $this->unsetRelation('arriendos');
+        if ($abierto->arrendado === $condicion['arrendado'] && $abierto->monto === $condicion['monto'] && $abierto->periodo === $condicion['periodo']) {
+            return;
+        }
+
+        if ($abierto->vigente_desde !== null && $abierto->vigente_desde->format('Y-m-d') >= $desde) {
+            $abierto->update($condicion);
+
+            return;
+        }
+
+        $abierto->update(['vigente_hasta' => CarbonImmutable::parse($desde)->subDay()->format('Y-m-d')]);
+        $this->arriendos()->create([...$condicion, 'vigente_desde' => $desde]);
     }
 
     /**
@@ -107,7 +143,7 @@ class Camion extends Model
             'anio' => 'integer',
             'capacidad_kg' => 'decimal:2',
             'rendimiento_km_l' => 'decimal:2',
-            'costo_arriendo_diario' => 'integer',
+            'arriendo_monto' => 'integer',
             'arrendado' => 'boolean',
             'desactivado_en' => 'datetime',
             'ultima_latitud' => 'decimal:7',

@@ -92,7 +92,7 @@ class ParametroOperativo extends Model
             'valor' => 95000.0,
             'unidad' => '$/día',
             'etiqueta' => 'Arriendo diario de referencia',
-            'descripcion' => 'Respaldo usado si un camión aún no tiene costo de arriendo diario cargado.',
+            'descripcion' => 'Valor por día. Respaldo usado si un camión arrendado no tiene monto de arriendo cargado.',
             'min' => 1000.0,
             'max' => 5000000.0,
         ],

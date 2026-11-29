@@ -189,7 +189,7 @@ Tramos en que el camión se alejó de la ruta planificada (ver `docs/API.md` §3
 
 ## camion_arriendos
 
-`camion_id` (cascade), `arrendado`, `costo_diario` (nullable), `vigente_desde` (null = desde siempre), `vigente_hasta` (null = vigente; inclusiva). Único por `camion_id` + `vigente_desde`. `camiones.arrendado` guarda la condición actual.
+`camion_id` (cascade), `arrendado`, `monto` (nullable), `periodo` (`dia`|`semana`|`mes`), `vigente_desde` (null = desde siempre), `vigente_hasta` (null = vigente; inclusiva). Único por `camion_id` + `vigente_desde`. `camiones.arrendado`, `arriendo_monto` y `arriendo_periodo` guardan la condición actual (en el historial, un camión de baja figura como no arrendado). `camiones.costo_arriendo_diario` y `camion_arriendos.costo_diario` quedan sin uso.
 
 ## cargas_combustible
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Importaciones;
 
+use App\Enums\PeriodoDeArriendo;
 use App\Enums\TipoPunto;
 use App\Http\Requests\Punto\StorePuntoRequest;
 use App\Models\Camion;
@@ -206,7 +207,13 @@ class ImportadorDeArchivos
             $anio = ctype_digit($v['anio']) ? (int) $v['anio'] : null;
             $capacidad = $this->numero($v['capacidad_kg']);
             $rendimiento = $v['rendimiento_km_l'] === '' ? null : $this->numero($v['rendimiento_km_l']);
-            $costo = $v['costo_arriendo_diario'] === '' ? null : $this->numero(str_replace('$', '', $v['costo_arriendo_diario']));
+            $monto = $v['arriendo_monto'] === '' ? null : $this->numero(str_replace('$', '', $v['arriendo_monto']));
+            $periodo = match (Campos::normalizar($v['arriendo_periodo'])) {
+                '', 'dia', 'diario' => PeriodoDeArriendo::Dia,
+                'semana', 'semanal' => PeriodoDeArriendo::Semana,
+                'mes', 'mensual' => PeriodoDeArriendo::Mes,
+                default => null,
+            };
             $arrendado = match (Campos::normalizar($v['arrendado'])) {
                 '', 'si', 's', '1', 'true', 'arrendado', 'verdadero' => true,
                 'no', 'n', '0', 'false', 'propio', 'falso' => false,
@@ -228,8 +235,11 @@ class ImportadorDeArchivos
             if ($v['rendimiento_km_l'] !== '' && ($rendimiento === null || $rendimiento <= 0 || $rendimiento > 50)) {
                 $errores[] = 'El rendimiento debe estar entre 0 y 50 km/L.';
             }
-            if ($v['costo_arriendo_diario'] !== '' && ($costo === null || $costo < 0 || $costo > 10_000_000)) {
-                $errores[] = 'El arriendo diario no es válido.';
+            if ($v['arriendo_monto'] !== '' && ($monto === null || $monto < 0 || $monto > 100_000_000)) {
+                $errores[] = 'El monto del arriendo no es válido.';
+            }
+            if ($periodo === null) {
+                $errores[] = 'En el periodo del arriendo usa día, semana o mes.';
             }
             if ($arrendado === null) {
                 $errores[] = 'En «Arrendado» usa sí o no.';
@@ -243,7 +253,8 @@ class ImportadorDeArchivos
                 'capacidad_kg' => $capacidad,
                 'rendimiento_km_l' => $rendimiento,
                 'arrendado' => $arrendado ?? true,
-                'costo_arriendo_diario' => $arrendado && $costo !== null ? (int) round($costo) : null,
+                'arriendo_monto' => $arrendado && $monto !== null ? (int) round($monto) : null,
+                'arriendo_periodo' => ($periodo ?? PeriodoDeArriendo::Dia)->value,
             ];
             $estado = $errores === [] ? 'valida' : 'error';
             if ($estado === 'valida') {

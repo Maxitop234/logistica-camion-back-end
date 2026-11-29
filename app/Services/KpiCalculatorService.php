@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PeriodoDeArriendo;
 use App\Models\Camion;
 use App\Models\CamionArriendo;
 use App\Models\CargaCombustible;
@@ -95,43 +96,65 @@ class KpiCalculatorService
     }
 
     /**
-     * Días del período en que el camión estuvo arrendado y su costo, usando la
-     * condición vigente en cada fecha. Los días como camión propio no cuentan.
+     * Días del período en que el camión estuvo arrendado y activo (haya salido
+     * o no) y su costo, usando la tarifa vigente en cada fecha.
      *
      * @return array{dias: int, costo: float, usa_referencia: bool}
      */
     public function arriendoEnPeriodo(Camion $camion, Carbon $inicioDia, Carbon $finDia, float $referenciaDiaria): array
     {
-        $resumen = ['dias' => 0, 'costo' => 0.0, 'usa_referencia' => false];
-        $diasEnFlota = $this->diasEnFlota($camion, $inicioDia, $finDia);
-        if ($diasEnFlota === 0) {
-            return $resumen;
-        }
+        $dias = $this->costosDeArriendoPorDia($camion, $inicioDia, $finDia, $referenciaDiaria);
 
-        $dia = $this->primerDiaEnFlota($camion, $inicioDia);
-        for ($i = 0; $i < $diasEnFlota; $i++, $dia->addDay()) {
-            $condicion = $this->condicionDeArriendo($camion, $dia->format('Y-m-d'));
-            if (! $condicion['arrendado']) {
-                continue;
-            }
-            $resumen['dias']++;
-            $resumen['costo'] += $condicion['costo'] ?? $referenciaDiaria;
-            $resumen['usa_referencia'] = $resumen['usa_referencia'] || $condicion['costo'] === null;
-        }
-
-        return $resumen;
+        return [
+            'dias' => count($dias),
+            'costo' => (float) array_sum(array_column($dias, 'costo')),
+            'usa_referencia' => in_array(true, array_column($dias, 'usa_referencia'), true),
+        ];
     }
 
     /**
-     * @return array{arrendado: bool, costo: int|null}
+     * Un elemento por cada fecha `Y-m-d` que se paga: sin los días como camión
+     * propio ni desde la fecha de la baja.
+     *
+     * @return array<string, array{costo: float, usa_referencia: bool}>
+     */
+    private function costosDeArriendoPorDia(Camion $camion, Carbon $inicioDia, Carbon $finDia, float $referenciaDiaria): array
+    {
+        $diasEnFlota = $this->diasEnFlota($camion, $inicioDia, $finDia);
+        $baja = $camion->desactivado_en instanceof CarbonInterface ? DiaDeNegocio::fecha($camion->desactivado_en) : null;
+        $costos = [];
+
+        $dia = $this->primerDiaEnFlota($camion, $inicioDia);
+        for ($i = 0; $i < $diasEnFlota; $i++, $dia->addDay()) {
+            $fecha = $dia->format('Y-m-d');
+            if ($baja !== null && $fecha >= $baja) {
+                break;
+            }
+            $condicion = $this->condicionDeArriendo($camion, $fecha);
+            if (! $condicion['arrendado']) {
+                continue;
+            }
+            $costos[$fecha] = [
+                'costo' => $condicion['monto'] === null
+                    ? $referenciaDiaria
+                    : PeriodoDeArriendo::from($condicion['periodo'])->costoDiario($condicion['monto'], $fecha),
+                'usa_referencia' => $condicion['monto'] === null,
+            ];
+        }
+
+        return $costos;
+    }
+
+    /**
+     * @return array{arrendado: bool, monto: int|null, periodo: string}
      */
     private function condicionDeArriendo(Camion $camion, string $dia): array
     {
-        $periodo = $camion->arriendos->first(fn (CamionArriendo $a): bool => $a->cubre($dia));
+        $vigencia = $camion->arriendos->first(fn (CamionArriendo $a): bool => $a->cubre($dia));
 
-        return $periodo === null
-            ? ['arrendado' => (bool) $camion->arrendado, 'costo' => $camion->costo_arriendo_diario]
-            : ['arrendado' => $periodo->arrendado, 'costo' => $periodo->costo_diario];
+        return $vigencia === null
+            ? ['arrendado' => (bool) $camion->arrendado, 'monto' => $camion->arriendo_monto, 'periodo' => $camion->arriendo_periodo]
+            : ['arrendado' => $vigencia->arrendado, 'monto' => $vigencia->monto, 'periodo' => $vigencia->periodo];
     }
 
     private function primerDiaEnFlota(Camion $camion, Carbon $inicioDia): Carbon
@@ -236,7 +259,7 @@ class KpiCalculatorService
 
     /**
      * KPI 1: Costo operativo por punto vaciado.
-     * Fórmula: (km × precio_combustible / rendimiento + arriendo_diario × días_arrendados) / puntos_vaciados.
+     * Fórmula: (combustible + arriendo de cada día arrendado) / puntos_vaciados.
      *
      * @param  array<string, mixed>  $ctx
      * @param  array<string, mixed>  $prev
@@ -248,7 +271,7 @@ class KpiCalculatorService
         $calc = $this->calcularCostosOperativos($ctx, $params);
         $calcPrev = $this->calcularCostosOperativos($prev, $params);
 
-        $formula = '(combustible + (arriendo diario × días arrendados)) ÷ puntos vaciados. Combustible: cargas registradas; sin registros, km × precio de referencia ÷ rendimiento.';
+        $formula = '(combustible + arriendo) ÷ puntos vaciados. Arriendo: todos los días del período en que cada camión estuvo arrendado y activo, haya salido o no, con la tarifa vigente en cada fecha (semanal ÷ 7; mensual ÷ días de ese mes). Combustible: cargas registradas; sin registros, km × precio de referencia ÷ rendimiento.';
         $fuenteCombustible = sprintf(
             'cargas reales en %d de %d camión(es)',
             $calc['camiones_con_cargas'],
@@ -401,7 +424,7 @@ class KpiCalculatorService
         $calc = $this->calcularAhorro($ctx, $params);
         $calcPrev = $this->calcularAhorro($prev, $params);
 
-        $formula = 'Puntos excluidos por no estar listos × km promedio por parada × costo por km (y × tiempo promedio por parada para horas ahorradas)';
+        $formula = 'Puntos excluidos por no estar listos × km promedio por parada × costo por km (y × tiempo promedio por parada para horas ahorradas). Costo por km: combustible más arriendo de todos los días arrendados del período ÷ km recorridos.';
 
         if ($calc['evaluados'] === 0 || $calc['incluidos'] === 0) {
             return $this->kpiSinDatos(
@@ -525,7 +548,7 @@ class KpiCalculatorService
         $calc = $this->calcularUsoFlota($ctx, $params);
         $calcPrev = $this->calcularUsoFlota($prev, $params);
 
-        $formula = '(Horas en ruta ÷ (días arrendados en el período × horas de jornada)) × 100';
+        $formula = '(Horas en ruta ÷ (días arrendados en el período × horas de jornada)) × 100. Cuentan todos los días en que cada camión estuvo arrendado y activo, haya salido o no.';
 
         if ($calc['horas_disponibles'] <= 0 || $calc['rutas_totales'] === 0) {
             return $this->kpiSinDatos(
@@ -2821,16 +2844,20 @@ class KpiCalculatorService
         foreach ($ctx['rutas'] as $r) {
             $k = $this->claveCubo($r->fecha_programada, $agrupacion);
             $rend = ($r->camion && $r->camion->rendimiento_km_l !== null) ? (float) $r->camion->rendimiento_km_l : $rendRef;
-            $arr = 0.0;
-            if ($r->camion !== null) {
-                $condicion = $this->condicionDeArriendo($r->camion, $r->fecha_programada->format('Y-m-d'));
-                $arr = $condicion['arrendado'] ? (float) ($condicion['costo'] ?? $arriendoRef) : 0.0;
-            }
             $pts = $r->paradas->where('estado_parada', RutaPunto::ESTADO_RECOLECTADO)->count();
             $cubos[$k] ??= ['costo' => 0.0, 'pts' => 0];
             $estimado = $ctx['cargas']->has($r->camion_id) ? 0.0 : $this->kmDeRuta($r) * $precioComb / max(0.1, $rend);
-            $cubos[$k]['costo'] += $estimado + $arr;
+            $cubos[$k]['costo'] += $estimado;
             $cubos[$k]['pts'] += $pts;
+        }
+
+        foreach ($ctx['camiones'] as $camion) {
+            foreach ($this->costosDeArriendoPorDia($camion, $ctx['inicio'], $ctx['fin'], $arriendoRef) as $fecha => $dia) {
+                $k = $this->claveCubo(Carbon::parse($fecha), $agrupacion);
+                if (isset($cubos[$k])) {
+                    $cubos[$k]['costo'] += $dia['costo'];
+                }
+            }
         }
 
         foreach ($ctx['cargas']->flatten(1) as $carga) {

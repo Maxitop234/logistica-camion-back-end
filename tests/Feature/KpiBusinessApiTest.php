@@ -79,7 +79,7 @@ it('calcula exactamente KPI-01, KPI-02 y KPI-03 contando todos los días arrenda
     $camion = Camion::factory()->create([
         'patente' => 'COST-01',
         'rendimiento_km_l' => 5.0,
-        'costo_arriendo_diario' => 100000,
+        'arriendo_monto' => 100000,
         'estado_operativo' => 'disponible',
         'created_at' => Carbon::parse('2026-10-15 08:00:00'),
     ]);
