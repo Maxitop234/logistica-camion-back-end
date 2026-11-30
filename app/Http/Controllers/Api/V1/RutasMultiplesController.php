@@ -60,6 +60,7 @@ class RutasMultiplesController extends Controller
                 'longitud' => (float) $p->longitud,
                 'estado_llenado' => $p->estado_llenado,
                 'porcentaje_llenado' => $p->porcentaje_llenado,
+                'lectura_en' => $p->ultima_actualizacion_estado?->toIso8601String(),
             ])->all(),
         ]]);
     }
@@ -112,7 +113,8 @@ class RutasMultiplesController extends Controller
     public function store(CrearRutasMultiplesRequest $request): JsonResponse
     {
         try {
-            $creadas = $this->creador->crear($this->planes($request), $request->validated('fecha_programada'), $request->user());
+            $conCantidad = $this->revisarCantidades($request);
+            $creadas = $this->creador->crear($this->planes($request), $request->validated('fecha_programada'), $request->user(), $conCantidad);
         } catch (RutaNoDisponible $e) {
             return response()->json(['message' => $e->getMessage()], $e->estado);
         }
@@ -120,6 +122,29 @@ class RutasMultiplesController extends Controller
         return RutaResource::collection(collect($creadas)->map->load(RutaController::RELACIONES))
             ->response()
             ->setStatusCode(201);
+    }
+
+    /**
+     * Si la solicitud indica cuántos puntos lleva cada chofer, deben venir en
+     * todas las rutas y coincidir con los puntos enviados.
+     *
+     * @return bool `true` si trae cantidades (y rige la regla de los más llenos).
+     *
+     * @throws RutaNoDisponible
+     */
+    private function revisarCantidades(CrearRutasMultiplesRequest $request): bool
+    {
+        $rutas = array_values($request->validated('rutas'));
+        $con = array_filter($rutas, static fn (array $r): bool => isset($r['cantidad']));
+        if ($con === []) {
+            return false;
+        }
+        $distintas = array_filter($con, static fn (array $r): bool => (int) $r['cantidad'] !== count($r['punto_ids']));
+        if (count($con) !== count($rutas) || $distintas !== []) {
+            throw new RutaNoDisponible('La cantidad de puntos de cada chofer no coincide con su lista. Revisa el reparto.');
+        }
+
+        return true;
     }
 
     /**

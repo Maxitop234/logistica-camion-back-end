@@ -96,16 +96,24 @@ class RutaController extends Controller
                 ], 422);
             }
 
+            $cantidad = isset($datos['cantidad']) ? (int) $datos['cantidad'] : null;
+            if ($cantidad !== null && $cantidad > $listos->count()) {
+                $quedan = $listos->count() === 1 ? 'Solo queda 1 punto disponible' : "Solo quedan {$listos->count()} puntos disponibles";
+
+                return response()->json(['message' => "{$quedan} para esa fecha. Revisa la cantidad."], 409);
+            }
+
             [$ruta] = $creador->crear(
                 [[
                     'chofer' => $chofer,
                     'camion' => $camion,
-                    'puntos' => $listos,
+                    'puntos' => $cantidad === null ? $listos : CreadorDeRutas::masLlenos($listos, $cantidad),
                     'origen' => $datos['origen'] ?? null,
                     'destino' => $datos['destino'] ?? null,
                 ]],
                 $datos['fecha_programada'],
                 $request->user(),
+                $cantidad !== null,
             );
         } catch (RutaNoDisponible $e) {
             return response()->json(['message' => $e->getMessage()], $e->estado);

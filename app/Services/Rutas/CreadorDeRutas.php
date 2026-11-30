@@ -25,6 +25,8 @@ class CreadorDeRutas
 {
     private const PUNTO_TOMADO = 'Uno de los puntos acaba de quedar en otra ruta de esa fecha. Vuelve a generar.';
 
+    private const CAMBIARON_LOS_PUNTOS = 'Cambiaron los puntos más llenos de esa fecha mientras se preparaba la ruta. Revisa la propuesta actualizada y vuelve a confirmar.';
+
     public function __construct(
         private readonly OsmRouteOptimizerService $optimizador,
         private readonly GpsTelemetryService $gps,
@@ -75,6 +77,27 @@ class CreadorDeRutas
     }
 
     /**
+     * Los `$cantidad` puntos más llenos: Lleno antes que Alto, dentro del
+     * mismo nivel el mayor porcentaje y, en empate, la lectura más antigua.
+     *
+     * @param  Collection<int, Punto>  $puntos
+     * @return Collection<int, Punto>
+     */
+    public static function masLlenos(Collection $puntos, int $cantidad): Collection
+    {
+        $clave = static fn (Punto $p): array => [
+            $p->estado_llenado === Punto::ESTADO_LLENO ? 0 : 1,
+            -(int) $p->porcentaje_llenado,
+            $p->ultima_actualizacion_estado?->getTimestamp() ?? 0,
+            $p->id,
+        ];
+
+        return $puntos->sort(static fn (Punto $a, Punto $b): int => $clave($a) <=> $clave($b))
+            ->take($cantidad)
+            ->values();
+    }
+
+    /**
      * @return Collection<int, int>
      */
     private function puntosTomados(string $fecha): Collection
@@ -103,11 +126,12 @@ class CreadorDeRutas
      * «pendientes de ubicación»: reservan sus puntos sin calcular el recorrido.
      *
      * @param  list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>, origen?: array<string, mixed>|null, destino?: array<string, mixed>|null}>  $planes
+     * @param  bool  $soloLosMasLlenos  Exige que los puntos de los planes sigan siendo los más llenos disponibles.
      * @return list<Ruta>
      *
      * @throws RutaNoDisponible
      */
-    public function crear(array $planes, string $fecha, ?User $admin): array
+    public function crear(array $planes, string $fecha, ?User $admin, bool $soloLosMasLlenos = false): array
     {
         foreach ($planes as $plan) {
             $this->validarPareja($plan['chofer'], $plan['camion']);
@@ -133,7 +157,7 @@ class CreadorDeRutas
         $adminId = $admin !== null ? Administrador::where('user_id', $admin->id)->value('id') : null;
 
         try {
-            return DB::transaction(function () use ($planes, $recorridos, $fecha, $admin, $adminId, $excluidos, $incluidos): array {
+            return DB::transaction(function () use ($planes, $recorridos, $fecha, $admin, $adminId, $excluidos, $incluidos, $soloLosMasLlenos): array {
                 $puntoIds = collect($planes)->flatMap(fn (array $p) => $p['puntos']->pluck('id'))->sort()->values();
 
                 // Bloqueo en orden fijo (camiones, choferes, puntos) y reglas verificadas de nuevo.
@@ -154,6 +178,10 @@ class CreadorDeRutas
                 $sinNivel = $bloqueados->reject->listoParaRecolectar();
                 if ($sinNivel->isNotEmpty()) {
                     throw new RutaNoDisponible('Ya no están en Alto o Lleno: '.$sinNivel->take(5)->pluck('nombre')->implode(', ').'. Vuelve a generar.', 409);
+                }
+                if ($soloLosMasLlenos
+                    && self::masLlenos($this->puntosDisponibles($fecha), $puntoIds->count())->pluck('id')->diff($puntoIds)->isNotEmpty()) {
+                    throw new RutaNoDisponible(self::CAMBIARON_LOS_PUNTOS, 409);
                 }
 
                 $rutas = [];
