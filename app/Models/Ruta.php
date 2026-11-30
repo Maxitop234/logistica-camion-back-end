@@ -33,11 +33,6 @@ use Illuminate\Support\Carbon;
  * @property float|null $destino_longitud
  * @property string|null $destino_nombre
  * @property Carbon|null $activada_en
- * @property string|null $seleccion_criterio
- * @property int|null $seleccion_cantidad
- * @property bool|null $seleccion_priorizar_lleno
- * @property Carbon|null $seleccion_intentada_en
- * @property string|null $aviso_seleccion
  * @property Carbon|null $hora_inicio_real
  * @property Carbon|null $hora_termino_real
  * @property string|null $motivo_cancelacion
@@ -69,11 +64,6 @@ use Illuminate\Support\Carbon;
     'destino_longitud',
     'destino_nombre',
     'activada_en',
-    'seleccion_criterio',
-    'seleccion_cantidad',
-    'seleccion_priorizar_lleno',
-    'seleccion_intentada_en',
-    'aviso_seleccion',
     'hora_inicio_real',
     'hora_termino_real',
     'motivo_cancelacion',
@@ -120,9 +110,6 @@ class Ruta extends Model
             'destino_latitud' => 'float',
             'destino_longitud' => 'float',
             'activada_en' => 'datetime',
-            'seleccion_cantidad' => 'integer',
-            'seleccion_priorizar_lleno' => 'boolean',
-            'seleccion_intentada_en' => 'datetime',
         ];
     }
 

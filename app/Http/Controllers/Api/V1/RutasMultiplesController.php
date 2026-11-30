@@ -8,7 +8,6 @@ use App\Http\Requests\Ruta\PuntosParaRepartirRequest;
 use App\Http\Resources\RutaResource;
 use App\Models\Camion;
 use App\Models\Chofer;
-use App\Models\ParametroOperativo;
 use App\Models\Punto;
 use App\Services\GpsTelemetryService;
 use App\Services\OsmRouteOptimizerService;
@@ -54,11 +53,8 @@ class RutasMultiplesController extends Controller
             'alto' => $listos->where('estado_llenado', Punto::ESTADO_ALTO)->count(),
             'lleno' => $listos->where('estado_llenado', Punto::ESTADO_LLENO)->count(),
             'en_otra_ruta' => $listos->count() - $disponibles->count(),
-            'paradas_sugeridas' => (int) ParametroOperativo::catalogoResuelto()[ParametroOperativo::PARADAS_SUGERIDAS_POR_RUTA]['valor'],
-            'max_paradas' => OsmRouteOptimizerService::MAX_PARADAS_POR_RUTA,
             'puntos' => $disponibles->map(static fn (Punto $p): array => [
                 'id' => $p->id,
-                'sector' => $p->sectorResuelto(),
                 'nombre' => $p->nombre,
                 'latitud' => (float) $p->latitud,
                 'longitud' => (float) $p->longitud,
@@ -82,8 +78,7 @@ class RutasMultiplesController extends Controller
 
         return response()->json(['data' => ['rutas' => array_map(function (array $plan) use ($optimizador): array {
             $origen = $this->creador->origenPara($plan['chofer'], $plan['origen']);
-            // Sin origen no hay recorrido; sin puntos (aún por elegir) tampoco.
-            if ($origen === null || $plan['puntos']->isEmpty()) {
+            if ($origen === null) {
                 return [
                     'chofer_id' => $plan['chofer']->id,
                     'pendiente_ubicacion' => true,
@@ -128,72 +123,42 @@ class RutasMultiplesController extends Controller
     }
 
     /**
-     * Revalida parejas y puntos de la solicitud contra el estado actual y, si
-     * algo cambió, rechaza con la lista de todo lo que cambió.
+     * Revalida parejas y puntos de la solicitud contra el estado actual.
      *
-     * @return list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>, origen: array<string, mixed>|null, destino: array<string, mixed>|null, seleccion: array{criterio: string, cantidad: int, priorizar_lleno: bool}|null}>
+     * @return list<array{chofer: Chofer, camion: Camion, puntos: Collection<int, Punto>, origen: array<string, mixed>|null, destino: array<string, mixed>|null}>
      *
      * @throws RutaNoDisponible
      */
     private function planes(CrearRutasMultiplesRequest $request): array
     {
         $rutas = array_values($request->validated('rutas'));
-        $ids = static fn (array $r): array => array_map(intval(...), array_values($r['punto_ids'] ?? []));
-        $pedidos = collect($rutas)->flatMap($ids);
+        $pedidos = collect($rutas)->flatMap(fn (array $r): array => array_map(intval(...), array_values($r['punto_ids'])));
         if ($pedidos->count() !== $pedidos->unique()->count()) {
             throw new RutaNoDisponible('Un mismo punto no puede ir en dos rutas.');
         }
 
         $disponibles = $this->creador->puntosDisponibles($request->validated('fecha_programada'))->keyBy('id');
-        $cambios = Punto::whereIn('id', $pedidos->reject(fn (int $id): bool => $disponibles->has($id)))
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (Punto $p): string => $p->nombre.' ('.match (true) {
-                ! $p->activo => 'ya no está activo',
-                ! $p->listoParaRecolectar() => 'ya no está en Alto o Lleno',
-                default => 'quedó en otra ruta de esa fecha',
-            }.')')
-            ->values()
-            ->all();
-        $estado = $cambios === [] ? 422 : 409;
+        $perdidos = $pedidos->reject(fn (int $id): bool => $disponibles->has($id));
+        if ($perdidos->isNotEmpty()) {
+            $nombres = Punto::whereIn('id', $perdidos)->orderBy('id')->limit(5)->pluck('nombre')->implode(', ');
+            throw new RutaNoDisponible("Algún punto ya no está disponible para esa fecha: {$nombres}. Revisa el reparto actualizado.", 409);
+        }
 
-        $planes = [];
-        foreach ($rutas as $ruta) {
+        return array_map(function (array $ruta) use ($disponibles): array {
             $chofer = Chofer::with('user')->whereKey($ruta['chofer_id'])->firstOrFail();
             $camion = Camion::query()->whereKey($ruta['camion_id'])->firstOrFail();
-            try {
-                $this->creador->validarPareja($chofer, $camion);
-            } catch (RutaNoDisponible $e) {
-                $cambios[] = "{$chofer->nombre_cifrado}: {$e->getMessage()}";
+            if ($camion->chofer_actual_id !== $chofer->id) {
+                throw new RutaNoDisponible("El camión {$camion->patente} no está asignado a ese chofer.");
             }
-            // Con puntos elegidos, la selección ya no corresponde.
-            $seleccion = empty($ruta['punto_ids']) ? ($ruta['seleccion'] ?? null) : null;
-            if ($seleccion !== null && $this->creador->origenPara($chofer, $ruta['origen'] ?? null) !== null) {
-                $cambios[] = "{$chofer->nombre_cifrado}: ya se conoce su ubicación, revisa los puntos propuestos";
-                $estado = 409;
-            }
-            $planes[] = [
+            $this->creador->validarPareja($chofer, $camion);
+
+            return [
                 'chofer' => $chofer,
                 'camion' => $camion,
-                'puntos' => $disponibles->only($ids($ruta))->values(),
+                'puntos' => $disponibles->only(array_map(intval(...), array_values($ruta['punto_ids'])))->values(),
                 'origen' => $ruta['origen'] ?? null,
                 'destino' => $ruta['destino'] ?? null,
-                'seleccion' => $seleccion === null ? null : [
-                    'criterio' => (string) $seleccion['criterio'],
-                    'cantidad' => (int) $seleccion['cantidad'],
-                    'priorizar_lleno' => (bool) $seleccion['priorizar_lleno'],
-                ],
             ];
-        }
-
-        if ($cambios !== []) {
-            $resto = count($cambios) - 8;
-            throw new RutaNoDisponible(
-                'No se crearon las rutas. '.implode('; ', array_slice($cambios, 0, 8)).($resto > 0 ? "; y {$resto} más" : '').'.',
-                $estado,
-            );
-        }
-
-        return $planes;
+        }, $rutas);
     }
 }

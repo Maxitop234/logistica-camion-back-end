@@ -107,19 +107,19 @@ it('al confirmar rechaza un punto que ya tomó otra ruta o que dejó de estar li
     expect(RutaPunto::where('punto_id', $libre->id)->exists())->toBeFalse();
 });
 
-it('rechaza un camión de otro chofer y admite un chofer y un camión libres', function () {
+it('exige que cada chofer tenga asignado el camión', function () {
     $punto = Punto::factory()->create();
-    $chofer = Chofer::factory()->create();
-    $solicitud = fn (int $camion): array => [
+
+    $this->postJson('/api/v1/rutas/multiples', [
         'fecha_programada' => '2026-11-28',
-        'rutas' => [['chofer_id' => $chofer->id, 'camion_id' => $camion, 'punto_ids' => [$punto->id]]],
-    ];
+        'rutas' => [[
+            'chofer_id' => Chofer::factory()->create()->id,
+            'camion_id' => Camion::factory()->create(['chofer_actual_id' => null])->id,
+            'punto_ids' => [$punto->id],
+        ]],
+    ])->assertUnprocessable();
 
-    $this->postJson('/api/v1/rutas/multiples', $solicitud(pareja()['camion_id']))->assertUnprocessable();
     expect(Ruta::count())->toBe(0);
-
-    $this->postJson('/api/v1/rutas/multiples', $solicitud(Camion::factory()->create(['chofer_actual_id' => null])->id))
-        ->assertCreated();
 });
 
 it('rechaza el mismo punto en dos rutas de una misma solicitud', function () {

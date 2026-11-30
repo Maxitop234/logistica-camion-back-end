@@ -39,12 +39,6 @@ class RutaResource extends JsonResource
             'origen' => $this->extremo('origen'),
             'destino' => $this->extremo('destino'),
             'activada_en' => $this->activada_en?->toIso8601String(),
-            'seleccion' => $this->seleccion_criterio === null ? null : [
-                'criterio' => $this->seleccion_criterio,
-                'cantidad' => $this->seleccion_cantidad,
-                'priorizar_lleno' => $this->seleccion_priorizar_lleno,
-            ],
-            'aviso_seleccion' => $this->aviso_seleccion,
             'hora_inicio_real' => $this->hora_inicio_real?->toIso8601String(),
             'hora_termino_real' => $this->hora_termino_real?->toIso8601String(),
             'motivo_cancelacion' => $this->motivo_cancelacion,

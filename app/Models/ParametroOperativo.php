@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Services\OsmRouteOptimizerService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -42,8 +41,6 @@ class ParametroOperativo extends Model
     public const RENDIMIENTO_REFERENCIA_KM_L = 'rendimiento_referencia_km_l';
 
     public const ARRIENDO_REFERENCIA_DIARIO = 'arriendo_referencia_diario';
-
-    public const PARADAS_SUGERIDAS_POR_RUTA = 'paradas_sugeridas_por_ruta';
 
     /**
      * Valores de referencia cuando la empresa aún no ha cargado sus datos reales.
@@ -98,14 +95,6 @@ class ParametroOperativo extends Model
             'descripcion' => 'Valor por día. Respaldo usado si un camión arrendado no tiene monto de arriendo cargado.',
             'min' => 1000.0,
             'max' => 5000000.0,
-        ],
-        self::PARADAS_SUGERIDAS_POR_RUTA => [
-            'valor' => 30.0,
-            'unidad' => 'paradas',
-            'etiqueta' => 'Paradas sugeridas por ruta',
-            'descripcion' => 'Cantidad de puntos que el planificador propone para cada chofer.',
-            'min' => 1.0,
-            'max' => OsmRouteOptimizerService::MAX_PARADAS_POR_RUTA * 1.0,
         ],
     ];
 

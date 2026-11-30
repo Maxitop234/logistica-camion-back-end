@@ -16,8 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Calcula una ruta `pendiente_ubicacion` cuando se conoce su origen y la deja
- * `planificada`. Si la ruta se creó sin puntos, primero los elige con su
- * criterio. Se aplica una sola vez aunque lleguen varias posiciones a la vez.
+ * `planificada`. Se aplica una sola vez aunque lleguen varias posiciones a la vez.
  */
 class ActivadorDeRutaPendiente
 {
@@ -67,15 +66,11 @@ class ActivadorDeRutaPendiente
     }
 
     /**
-     * @return bool `false` si la ruta ya no estaba pendiente o no había puntos
-     *              que asignarle (queda pendiente con un aviso).
+     * @return bool `false` si la ruta ya no estaba pendiente.
      */
     public function activar(Ruta $ruta, Extremo $origen, ?User $actor): bool
     {
         $destino = $ruta->destino();
-        if ($ruta->seleccion_criterio !== null && ! $this->reservarPuntos($ruta, $origen, $actor)) {
-            return false;
-        }
         $paradas = $ruta->paradas()->with('punto')->get();
 
         // OSRM se consulta fuera de la transacción: no debe retener bloqueos.
@@ -121,78 +116,6 @@ class ActivadorDeRutaPendiente
             ]);
 
             return true;
-        });
-    }
-
-    /**
-     * Elige y reserva los puntos de una ruta creada sin ellos, entre los que
-     * estén libres en su fecha. Desde el GPS se intenta una sola vez; el
-     * administrador puede volver a intentarlo eligiendo el origen.
-     *
-     * @return bool Si la ruta quedó con paradas para ordenar.
-     */
-    private function reservarPuntos(Ruta $ruta, Extremo $origen, ?User $actor): bool
-    {
-        return DB::transaction(function () use ($ruta, $origen, $actor): bool {
-            $bloqueada = Ruta::whereKey($ruta->id)->lockForUpdate()->first();
-            if (! $bloqueada instanceof Ruta || $bloqueada->estado !== Ruta::ESTADO_PENDIENTE_UBICACION) {
-                return false;
-            }
-            if ($bloqueada->paradas()->exists()) {
-                return true;
-            }
-            if ($origen->tipo === Extremo::GPS && $bloqueada->seleccion_intentada_en !== null) {
-                return false;
-            }
-
-            // El mismo bloqueo de puntos que al crear rutas: nadie los toma entre medio.
-            $listos = Punto::query()->listos()->orderBy('id')->lockForUpdate()->get();
-            $tomados = RutaPunto::query()
-                ->where('fecha_activa', $bloqueada->fecha_programada->format('Y-m-d'))
-                ->pluck('punto_id')
-                ->flip();
-            $pedidos = (int) $bloqueada->seleccion_cantidad;
-            $elegidos = SelectorDePuntos::elegir(
-                $listos->reject(static fn (Punto $p): bool => $tomados->has($p->id))->values(),
-                (string) $bloqueada->seleccion_criterio,
-                $pedidos,
-                (bool) $bloqueada->seleccion_priorizar_lleno,
-                $origen,
-                $bloqueada->destino(),
-            );
-
-            foreach ($elegidos as $i => $punto) {
-                $bloqueada->paradas()->create([
-                    'punto_id' => $punto->id,
-                    'orden_parada' => $i + 1,
-                    'estado_llenado_inicial' => $punto->estado_llenado,
-                    'estado_parada' => RutaPunto::ESTADO_PENDIENTE,
-                ]);
-            }
-
-            $cantidad = $elegidos->count();
-            $aviso = match (true) {
-                $cantidad === 0 => 'No había puntos Alto ni Lleno disponibles: la ruta quedó sin paradas.',
-                $cantidad < $pedidos => "Se pidieron {$pedidos} puntos; disponibles: {$cantidad}.",
-                default => null,
-            };
-            $bloqueada->update([
-                'puntos_incluidos_count' => $cantidad,
-                'total_puntos_evaluados' => $cantidad + $bloqueada->puntos_excluidos_count,
-                'seleccion_intentada_en' => now(),
-                'aviso_seleccion' => $aviso,
-                // Sin puntos no pasa a planificada, pero el administrador debe enterarse.
-                ...$cantidad === 0 && $origen->tipo === Extremo::GPS ? ['activada_en' => now()] : [],
-            ]);
-
-            AuditLog::registrar('ruta_puntos_elegidos', $actor, request(), [
-                'ruta_id' => $bloqueada->id,
-                'criterio' => $bloqueada->seleccion_criterio,
-                'pedidos' => $pedidos,
-                'elegidos' => $cantidad,
-            ]);
-
-            return $cantidad > 0;
         });
     }
 }

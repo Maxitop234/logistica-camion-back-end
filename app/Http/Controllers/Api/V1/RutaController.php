@@ -143,11 +143,6 @@ class RutaController extends Controller
 
         $origen = Extremo::manual((float) $datos['latitud'], (float) $datos['longitud']);
         if ($ruta->estado !== Ruta::ESTADO_PENDIENTE_UBICACION || ! $activador->activar($ruta, $origen, $request->user())) {
-            $actual = $ruta->fresh();
-            if ($actual?->estado === Ruta::ESTADO_PENDIENTE_UBICACION && ! $actual->paradas()->exists()) {
-                return response()->json(['message' => 'No hay puntos Alto ni Lleno disponibles para esta ruta.'], 422);
-            }
-
             return response()->json(['message' => 'La ruta ya no está pendiente de ubicación.'], 409);
         }
 
