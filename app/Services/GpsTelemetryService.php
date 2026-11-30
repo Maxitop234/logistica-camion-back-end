@@ -7,6 +7,7 @@ use App\Models\Chofer;
 use App\Models\Ruta;
 use App\Models\TelemetriaGps;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -155,15 +156,31 @@ class GpsTelemetryService
      */
     public function posicionReciente(Chofer $chofer): ?TelemetriaGps
     {
+        return $this->posicionesValidas($chofer)
+            ->where('capturado_en', '>=', now()->subMinutes(self::VIGENCIA_ORIGEN_MINUTOS))
+            ->first();
+    }
+
+    /**
+     * Última posición GPS válida que se le conoce al chofer, sin importar su antigüedad.
+     */
+    public function ultimaPosicion(Chofer $chofer): ?TelemetriaGps
+    {
+        return $this->posicionesValidas($chofer)->first();
+    }
+
+    /**
+     * @return Builder<TelemetriaGps>
+     */
+    private function posicionesValidas(Chofer $chofer): Builder
+    {
         return TelemetriaGps::query()
             ->where('chofer_id', $chofer->id)
-            ->where('capturado_en', '>=', now()->subMinutes(self::VIGENCIA_ORIGEN_MINUTOS))
             ->where(function ($q): void {
                 $q->whereNull('precision_m')->orWhere('precision_m', '<=', self::MAX_PRECISION_M);
             })
             ->orderByDesc('capturado_en')
-            ->orderByDesc('id')
-            ->first();
+            ->orderByDesc('id');
     }
 
     /**

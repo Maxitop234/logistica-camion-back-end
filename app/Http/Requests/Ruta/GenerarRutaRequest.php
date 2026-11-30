@@ -21,6 +21,7 @@ class GenerarRutaRequest extends FormRequest
             'fecha_programada.after_or_equal' => 'La fecha de la ruta no puede ser pasada.',
             'cantidad.integer' => 'La cantidad de puntos debe ser un número entero.',
             'cantidad.min' => 'La ruta necesita al menos un punto.',
+            'punto_ids.required_if_accepted' => 'Elige al menos un punto para la ruta.',
         ];
     }
 
@@ -34,6 +35,10 @@ class GenerarRutaRequest extends FormRequest
             'chofer_id' => ['required', 'integer', 'exists:choferes,id'],
             'fecha_programada' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.DiaDeNegocio::hoy()->format('Y-m-d')],
             'cantidad' => ['sometimes', 'integer', 'min:1'],
+            'criterio' => ['sometimes', 'in:llenos,cercanos'],
+            'manual' => ['sometimes', 'boolean'],
+            'punto_ids' => ['required_if_accepted:manual', 'array', 'min:1', 'max:500'],
+            'punto_ids.*' => ['integer', 'distinct', 'exists:puntos,id'],
             ...ReglasDeExtremos::reglas(),
         ];
     }

@@ -35,7 +35,9 @@ class CrearRutasMultiplesRequest extends FormRequest
             'rutas.*.chofer_id' => ['required', 'integer', 'distinct', 'exists:choferes,id'],
             'rutas.*.camion_id' => ['required', 'integer', 'distinct', 'exists:camiones,id'],
             'rutas.*.cantidad' => ['sometimes', 'integer', 'min:1'],
-            'rutas.*.punto_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'rutas.*.criterio' => ['sometimes', 'in:llenos,cercanos'],
+            'rutas.*.manual' => ['sometimes', 'boolean'],
+            'rutas.*.punto_ids' => ['required_without:rutas.*.cantidad', 'required_if_accepted:rutas.*.manual', 'array', 'min:1', 'max:500'],
             'rutas.*.punto_ids.*' => ['integer', 'exists:puntos,id'],
             ...ReglasDeExtremos::reglas('rutas.*.'),
         ];

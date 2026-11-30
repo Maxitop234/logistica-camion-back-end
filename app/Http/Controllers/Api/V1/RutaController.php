@@ -21,10 +21,12 @@ use App\Services\Rutas\AplicadorDeOrden;
 use App\Services\Rutas\CreadorDeRutas;
 use App\Services\Rutas\Extremo;
 use App\Services\Rutas\RutaNoDisponible;
+use App\Services\Rutas\SeleccionDePuntos;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -76,7 +78,7 @@ class RutaController extends Controller
      * GPS del chofer y no hay una posición reciente) optimizada con OSRM (respaldo local si falla)
      * incluyendo solo puntos activos en estado `alto` o `lleno`.
      */
-    public function generar(GenerarRutaRequest $request, CreadorDeRutas $creador): JsonResponse
+    public function generar(GenerarRutaRequest $request, CreadorDeRutas $creador, SeleccionDePuntos $seleccion): JsonResponse
     {
         $datos = $request->validated();
 
@@ -96,24 +98,24 @@ class RutaController extends Controller
                 ], 422);
             }
 
-            $cantidad = isset($datos['cantidad']) ? (int) $datos['cantidad'] : null;
-            if ($cantidad !== null && $cantidad > $listos->count()) {
-                $quedan = $listos->count() === 1 ? 'Solo queda 1 punto disponible' : "Solo quedan {$listos->count()} puntos disponibles";
-
-                return response()->json(['message' => "{$quedan} para esa fecha. Revisa la cantidad."], 409);
-            }
+            $pedido = $seleccion->pedido($chofer, $datos);
+            [$puntos] = $seleccion->resolver($listos, [$pedido]);
+            // Dentro de la transacción la selección debe seguir siendo la misma.
+            $confirmado = [...$pedido, 'punto_ids' => array_values($puntos->pluck('id')->all())];
 
             [$ruta] = $creador->crear(
                 [[
                     'chofer' => $chofer,
                     'camion' => $camion,
-                    'puntos' => $cantidad === null ? $listos : CreadorDeRutas::masLlenos($listos, $cantidad),
+                    'puntos' => $puntos,
                     'origen' => $datos['origen'] ?? null,
                     'destino' => $datos['destino'] ?? null,
                 ]],
                 $datos['fecha_programada'],
                 $request->user(),
-                $cantidad !== null,
+                $pedido['manual'] || $pedido['cantidad'] === null
+                    ? null
+                    : static fn (Collection $disponibles): array => $seleccion->resolver($disponibles, [$confirmado]),
             );
         } catch (RutaNoDisponible $e) {
             return response()->json(['message' => $e->getMessage()], $e->estado);
