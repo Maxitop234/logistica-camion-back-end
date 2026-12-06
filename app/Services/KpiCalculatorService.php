@@ -1226,7 +1226,8 @@ class KpiCalculatorService
         /** @var Collection<int, Punto> $activos */
         $activos = $ctx['puntos']->where('activo', true)->values();
 
-        if ($activos->isEmpty()) {
+        // Sin ningún sensor vinculado no hay datos que medir (no es un 0 %).
+        if ($activos->isEmpty() || ! $activos->contains(fn (Punto $p): bool => $p->tieneSensorVinculado())) {
             return $this->kpiSinDatos(
                 id: 'KPI-08',
                 categoria: 'operacion',

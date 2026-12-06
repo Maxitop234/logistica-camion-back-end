@@ -664,3 +664,15 @@ it('KPI-09 declara % en su serie y KPI-03 declara horas', function (): void {
         expect($item['unidad'])->toBe('h');
     }
 });
+
+it('KPI-08 dice «sin datos» cuando ningún punto tiene sensor vinculado', function (): void {
+    Punto::factory()->count(3)->sinMedicion()->create();
+
+    $resp = $this->actingAs($this->admin, 'sanctum')
+        ->getJson('/api/v1/kpis/dashboard?fecha_inicio=2026-11-01&fecha_fin=2026-11-15')
+        ->assertOk();
+
+    $kpi08 = kpiPorId($resp->json(), 'KPI-08');
+    expect($kpi08['sin_datos_suficientes'])->toBeTrue()
+        ->and($kpi08['valor'])->toBeNull();
+});
