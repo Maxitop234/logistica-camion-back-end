@@ -32,8 +32,8 @@ function datosDeReporte(): array
     $p2 = Punto::factory()->create(['nombre' => 'Punto Feria', 'sector_id' => $sector->id, 'direccion' => 'Lautaro 200', 'estado_llenado' => null, 'porcentaje_llenado' => null]);
     Dispositivo::factory()->create(['punto_id' => $p1->id, 'codigo_hardware' => 'ECO-AAAA0001']);
 
-    $ana = Chofer::factory()->create(['nombre_cifrado' => 'Ana Rojas']);
-    $beto = Chofer::factory()->create(['nombre_cifrado' => 'Beto Díaz', 'licencia_clase' => null]);
+    $ana = Chofer::factory()->sinLicencia()->create(['nombre_cifrado' => 'Ana Rojas']);
+    $beto = Chofer::factory()->sinLicencia()->create(['nombre_cifrado' => 'Beto Díaz', 'licencia_clase' => null]);
     $c1 = Camion::factory()->create(['patente' => 'BB2222', 'chofer_actual_id' => $ana->id]);
     $c2 = Camion::factory()->create(['patente' => 'AA1111']);
 
