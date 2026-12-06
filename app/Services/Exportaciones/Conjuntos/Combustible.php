@@ -34,6 +34,33 @@ class Combustible extends ConjuntoTabular
             ->orderBy('id');
     }
 
+    public function filtros(): array
+    {
+        return [
+            Filtro::chofer(),
+            Filtro::camion(),
+            Filtro::seleccion('tipo', 'Tipo', CargaCombustible::TIPOS),
+        ];
+    }
+
+    public function ordenables(): array
+    {
+        return ['Fecha y hora' => 'cargada_en', 'Litros' => 'litros', 'Monto (CLP)' => 'monto'];
+    }
+
+    /**
+     * @param  Builder<CargaCombustible>  $consulta
+     */
+    protected function filtrar(Builder $consulta, string $clave, string|bool $valor): void
+    {
+        match ($clave) {
+            'chofer' => $consulta->where('chofer_id', $valor),
+            'camion' => $consulta->where('camion_id', $valor),
+            'tipo' => $consulta->where('tipo', $valor),
+            default => null,
+        };
+    }
+
     /**
      * @param  CargaCombustible  $registro
      */

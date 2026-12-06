@@ -39,6 +39,33 @@ class Rutas extends ConjuntoTabular
             ->orderBy('fecha_programada')->orderBy('id');
     }
 
+    public function filtros(): array
+    {
+        return [
+            Filtro::seleccion('estado', 'Estado', [Ruta::ESTADO_PENDIENTE_UBICACION => 'Pendiente de ubicación', Ruta::ESTADO_PLANIFICADA => 'Planificada', Ruta::ESTADO_EN_CURSO => 'En curso', Ruta::ESTADO_COMPLETADA => 'Completada', Ruta::ESTADO_CANCELADA => 'Cancelada']),
+            Filtro::chofer(),
+            Filtro::camion(),
+        ];
+    }
+
+    public function ordenables(): array
+    {
+        return ['Ruta' => 'id', 'Fecha' => 'fecha_programada', 'Km estimados' => 'distancia_estimada_km', 'Km reales' => 'distancia_real_km'];
+    }
+
+    /**
+     * @param  Builder<Ruta>  $consulta
+     */
+    protected function filtrar(Builder $consulta, string $clave, string|bool $valor): void
+    {
+        match ($clave) {
+            'estado' => $consulta->where('estado', $valor),
+            'chofer' => $consulta->where('chofer_id', $valor),
+            'camion' => $consulta->where('camion_id', $valor),
+            default => null,
+        };
+    }
+
     /**
      * @param  Ruta  $registro
      */

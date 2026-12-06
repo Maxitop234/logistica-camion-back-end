@@ -10,16 +10,20 @@ use App\Models\Punto;
 use App\Models\Ruta;
 use App\Models\RutaPunto;
 use App\Models\Sector;
+use App\Models\User;
 use App\Services\Exportaciones\CatalogoDeConjuntos;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 
 /**
  * Datos de noviembre con dos rutas dentro del período y una fuera, para que
  * cada conjunto tenga filas que incluir y filas que dejar fuera.
+ *
+ * @return array{sector: Sector, ana: Chofer, beto: Chofer, c1: Camion, c2: Camion}
  */
-function datosDeReporte(): void
+function datosDeReporte(): array
 {
     $sector = Sector::factory()->create(['nombre' => 'Sector Centro']);
     $p1 = Punto::factory()->create(['nombre' => 'Punto Plaza', 'sector_id' => $sector->id, 'direccion' => 'Bulnes 100']);
@@ -88,6 +92,8 @@ function datosDeReporte(): void
             'motivo_codigo' => DesvioRuta::MOTIVO_CALLE_SENTIDO, 'motivo_texto' => 'Calle en otro sentido',
         ]);
     }
+
+    return compact('sector', 'ana', 'beto', 'c1', 'c2');
 }
 
 /**
@@ -151,4 +157,83 @@ it('solo los listados son consultas y los agregados siguen calculándose', funct
         ->and($catalogo->tabulares('contenedores'))->toBe([])
         ->and($catalogo->tabulares('kpis'))->toBe([])
         ->and($catalogo->tabulares('rutas'))->toHaveCount(2);
+});
+
+describe('API de reportes', function () {
+    beforeEach(function () {
+        Sanctum::actingAs(User::factory()->create(['role' => 'administrador']));
+        $this->datos = datosDeReporte();
+    });
+
+    $noviembre = 'fecha_inicio=2026-11-01&fecha_fin=2026-11-30';
+
+    it('lista las tablas con columnas, filtros y orden', function () {
+        $tablas = collect($this->getJson('/api/v1/reportes')->assertOk()->json('data'))->keyBy('clave');
+
+        expect($tablas->keys()->all())->toBe(array_keys(CatalogoDeConjuntos::TABLAS))
+            ->and($tablas['paradas']['conjunto'])->toBe('rutas')
+            ->and($tablas['puntos']['usa_periodo'])->toBeFalse()
+            ->and($tablas['lecturas']['usa_periodo'])->toBeTrue()
+            ->and($tablas['camiones']['ordenables'])->toContain('Patente');
+
+        $chofer = collect($tablas['combustible']['filtros'])->firstWhere('clave', 'chofer');
+        expect($chofer['tipo'])->toBe('seleccion')
+            ->and(array_column($chofer['opciones'], 'etiqueta'))->toBe(['Ana Rojas', 'Beto Díaz']);
+    });
+
+    it('entrega una página con fechas ISO y el total', function () use ($noviembre) {
+        $respuesta = $this->getJson("/api/v1/reportes/lecturas?{$noviembre}&por_pagina=1&pagina=2")->assertOk();
+
+        expect($respuesta->json('meta'))->toBe(['pagina' => 2, 'por_pagina' => 1, 'total' => 2, 'ultima_pagina' => 2])
+            ->and($respuesta->json('data.columnas.0'))->toBe('Fecha y hora')
+            ->and($respuesta->json('data.filas'))->toHaveCount(1)
+            ->and($respuesta->json('data.filas.0.0'))->toBe('2026-11-10T10:00:00Z')
+            ->and($respuesta->json('data.filas.0.5'))->toBe(92);
+
+        expect($this->getJson("/api/v1/reportes/rutas?{$noviembre}")->json('data.filas.0.1'))->toBe('2026-11-05');
+    });
+
+    it('aplica los filtros de cada tabla en la base de datos', function () use ($noviembre) {
+        $filas = fn (string $tabla, string $consulta): array => $this->getJson("/api/v1/reportes/{$tabla}?{$consulta}")->assertOk()->json('data.filas');
+        ['sector' => $sector, 'beto' => $beto, 'c1' => $c1] = $this->datos;
+
+        expect(array_column($filas('puntos', 'filtros[buscar]=plaza'), 1))->toBe(['Punto Plaza'])
+            ->and(array_column($filas('puntos', 'filtros[buscar]=lautaro'), 1))->toBe(['Punto Feria'])
+            ->and($filas('puntos', 'filtros[buscar]=%25'))->toBe([])
+            ->and(array_column($filas('puntos', 'filtros[estado_llenado]=sin_medicion'), 1))->toBe(['Punto Feria'])
+            ->and(array_column($filas('puntos', 'filtros[con_sensor]=1'), 1))->toBe(['Punto Plaza'])
+            ->and(array_column($filas('puntos', 'filtros[con_sensor]=0&filtros[sector]='.$sector->id), 1))->toBe(['Punto Feria'])
+            ->and(array_column($filas('choferes', 'filtros[cuenta_activa]=1&filtros[estado_licencia]=pendiente'), 1))->toBe(['Ana Rojas', 'Beto Díaz'])
+            ->and(array_column($filas('combustible', "{$noviembre}&filtros[chofer]={$beto->id}"), 1))->toBe(['AA1111'])
+            ->and(array_column($filas('rutas', "{$noviembre}&filtros[estado]=cancelada"), 3))->toBe(['Beto Díaz'])
+            ->and(array_column($filas('paradas', "{$noviembre}&filtros[estado]=omitido"), 3))->toBe(['Punto Feria'])
+            ->and(array_column($filas('paradas', "{$noviembre}&filtros[camion]={$c1->id}"), 2))->toBe([1, 2])
+            ->and($filas('recolecciones', "{$noviembre}&filtros[sector]={$sector->id}&filtros[camion]={$c1->id}"))->toHaveCount(1)
+            ->and($filas('lecturas', "{$noviembre}&filtros[punto]=feria"))->toBe([])
+            ->and($filas('desvios', "{$noviembre}&filtros[revisado]=0"))->toHaveCount(1)
+            ->and($filas('desvios', "{$noviembre}&filtros[revisado]=1"))->toBe([]);
+    });
+
+    it('ordena por las columnas permitidas', function () use ($noviembre) {
+        expect(array_column($this->getJson('/api/v1/reportes/camiones?orden=Patente&direccion=desc')->json('data.filas'), 1))->toBe(['BB2222', 'AA1111'])
+            ->and(array_column($this->getJson("/api/v1/reportes/combustible?{$noviembre}&orden=Fecha y hora&direccion=desc")->json('data.filas'), 1))->toBe(['BB2222', 'AA1111'])
+            ->and(array_column($this->getJson("/api/v1/reportes/paradas?{$noviembre}&orden=Nivel al vaciar (%)&direccion=desc")->json('data.filas'), 7))->toBe([93, null, null]);
+    });
+
+    it('valida período, filtros y orden', function () use ($noviembre) {
+        $this->getJson('/api/v1/reportes/lecturas')->assertUnprocessable()->assertJsonValidationErrors(['fecha_inicio', 'fecha_fin']);
+        $this->getJson('/api/v1/reportes/puntos')->assertOk();
+        $this->getJson("/api/v1/reportes/lecturas?{$noviembre}&filtros[rut]=1")->assertUnprocessable()->assertJsonValidationErrors('filtros');
+        $this->getJson("/api/v1/reportes/lecturas?{$noviembre}&filtros[origen]=inventado")->assertUnprocessable()->assertJsonValidationErrors('filtros.origen');
+        $this->getJson("/api/v1/reportes/combustible?{$noviembre}&filtros[chofer]=999999")->assertUnprocessable()->assertJsonValidationErrors('filtros.chofer');
+        $this->getJson('/api/v1/reportes/choferes?orden=Nombre')->assertUnprocessable()->assertJsonValidationErrors('orden');
+        $this->getJson('/api/v1/reportes/choferes?por_pagina=500')->assertUnprocessable()->assertJsonValidationErrors('por_pagina');
+        $this->getJson('/api/v1/reportes/users')->assertNotFound();
+    });
+
+    it('solo la permite al administrador', function () {
+        Sanctum::actingAs($this->datos['ana']->user);
+        $this->getJson('/api/v1/reportes')->assertForbidden();
+        $this->getJson('/api/v1/reportes/puntos')->assertForbidden();
+    });
 });

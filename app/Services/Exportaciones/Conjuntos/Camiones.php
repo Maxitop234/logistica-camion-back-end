@@ -30,6 +30,36 @@ class Camiones extends ConjuntoTabular
         return Camion::query()->with('choferActual')->orderBy('patente');
     }
 
+    public function usaPeriodo(): bool
+    {
+        return false;
+    }
+
+    public function filtros(): array
+    {
+        return [
+            Filtro::seleccion('estado', 'Estado', ['disponible' => 'Disponible', 'en_ruta' => 'En ruta', 'mantenimiento' => 'Mantenimiento', 'inactivo' => 'Inactivo']),
+            Filtro::booleano('arrendado', 'Arrendado'),
+        ];
+    }
+
+    public function ordenables(): array
+    {
+        return ['ID' => 'id', 'Patente' => 'patente', 'Marca' => 'marca', 'Año' => 'anio', 'Capacidad (kg)' => 'capacidad_kg'];
+    }
+
+    /**
+     * @param  Builder<Camion>  $consulta
+     */
+    protected function filtrar(Builder $consulta, string $clave, string|bool $valor): void
+    {
+        match ($clave) {
+            'estado' => $consulta->where('estado_operativo', $valor),
+            'arrendado' => $consulta->where('arrendado', $valor),
+            default => null,
+        };
+    }
+
     /**
      * @param  Camion  $registro
      */

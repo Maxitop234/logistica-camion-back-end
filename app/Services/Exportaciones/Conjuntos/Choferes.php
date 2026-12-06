@@ -30,6 +30,38 @@ class Choferes extends ConjuntoTabular
         return Chofer::query()->with(['user', 'camionActual'])->orderBy('id');
     }
 
+    public function usaPeriodo(): bool
+    {
+        return false;
+    }
+
+    public function filtros(): array
+    {
+        return [
+            Filtro::seleccion('estado_licencia', 'Estado de licencia', [Chofer::LICENCIA_PENDIENTE => 'Pendiente', Chofer::LICENCIA_VERIFICADA => 'Verificada', Chofer::LICENCIA_RECHAZADA => 'Rechazada']),
+            Filtro::booleano('cuenta_activa', 'Cuenta activa'),
+            Filtro::booleano('disponible', 'Disponible'),
+        ];
+    }
+
+    public function ordenables(): array
+    {
+        return ['ID' => 'id', 'Creado el' => 'created_at'];
+    }
+
+    /**
+     * @param  Builder<Chofer>  $consulta
+     */
+    protected function filtrar(Builder $consulta, string $clave, string|bool $valor): void
+    {
+        match ($clave) {
+            'estado_licencia' => $consulta->where('licencia_estado', $valor),
+            'cuenta_activa' => $consulta->whereHas('user', fn (Builder $u) => $u->where('is_active', $valor)),
+            'disponible' => $consulta->where('disponible', $valor),
+            default => null,
+        };
+    }
+
     /**
      * @param  Chofer  $registro
      */

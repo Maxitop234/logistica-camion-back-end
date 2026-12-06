@@ -22,11 +22,13 @@ use App\Http\Controllers\Api\V1\PuntoController;
 use App\Http\Controllers\Api\V1\PuntoPorUbicarController;
 use App\Http\Controllers\Api\V1\ReactivacionChoferController;
 use App\Http\Controllers\Api\V1\RecuperacionPasswordController;
+use App\Http\Controllers\Api\V1\ReporteController;
 use App\Http\Controllers\Api\V1\RutaController;
 use App\Http\Controllers\Api\V1\RutasMultiplesController;
 use App\Http\Controllers\Api\V1\SectorController;
 use App\Http\Controllers\Api\V1\SolicitudPuntoController;
 use App\Http\Controllers\Api\V1\VinculacionIotController;
+use App\Services\Exportaciones\CatalogoDeConjuntos;
 use Illuminate\Support\Facades\Route;
 
 // Los ids son numéricos: cualquier otra cosa responde 404 sin llegar a la base.
@@ -36,6 +38,7 @@ foreach (['administrador', 'camion', 'chofer', 'desvio', 'dispositivo', 'notific
 
 Route::pattern('pendiente', '[0-9]{1,18}');
 Route::pattern('tipoImportacion', 'choferes|camiones|puntos');
+Route::pattern('tablaReporte', implode('|', array_keys(CatalogoDeConjuntos::TABLAS)));
 
 Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
@@ -180,6 +183,12 @@ Route::prefix('v1')->group(function () {
         Route::put('kpis/parametros', [KpiController::class, 'actualizarParametros']);
         Route::get('kpis/exportar', [KpiController::class, 'exportar']);
         Route::get('exportaciones', ExportacionController::class)->middleware('throttle:20,1');
+
+        // Sección Reportes: las tablas de la exportación con filtros y paginación.
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::get('reportes', [ReporteController::class, 'index']);
+            Route::get('reportes/{tablaReporte}', [ReporteController::class, 'show']);
+        });
 
         Route::get('choferes/{chofer}/licencia/archivo', [LicenciaChoferController::class, 'archivoPorAdmin']);
         Route::post('choferes/{chofer}/licencia/verificar', [LicenciaChoferController::class, 'verificar']);

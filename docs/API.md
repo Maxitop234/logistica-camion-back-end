@@ -65,6 +65,7 @@ Todo error responde `{"message": "…"}` en español y apto para mostrar al usua
 | GET/PUT | `/kpis/metas` | administrador | ⏳ | BE-13 | FE-10 |
 | GET | `/kpis/alertas` | administrador | ⏳ | BE-14 | ✅ |
 | GET | `/kpis/exportar` | administrador | ⏳ | BE-14 | ✅ |
+| GET | `/reportes`, `/reportes/{tabla}` | administrador | ✅ | BE-20 | pendiente |
 | GET | `/api/user` (sin `v1`) | autenticado | ⚠️ resto del esqueleto; eliminar | BE-02 | — |
 
 ---
@@ -476,6 +477,12 @@ KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin regis
 ## Exportaciones
 
 `GET /exportaciones` (administrador): `conjuntos` (separados por coma: `choferes, camiones, puntos, rutas, recolecciones, lecturas, combustible, desvios, contenedores, rendimiento_choferes, rendimiento_camiones, kpis`), `formato` (`pdf|xlsx|csv`), `fecha_inicio`, `fecha_fin` (`Y-m-d`) y `kpis` opcional (`KPI-01,…`; vacío = todos). El archivo incluye período y fecha de generación; con varias tablas en CSV entrega un `.zip`. Choferes, camiones y puntos son la foto actual; el resto se filtra por período. No incluye RUT ni teléfonos. El PDF muestra hasta 500 filas por tabla. Excel requiere la extensión `zip` de PHP.
+
+## Reportes
+
+`GET /reportes` (administrador): tablas que se pueden consultar. Cada una trae `clave`, `nombre`, `conjunto` (el de `/exportaciones` que la contiene; `paradas` está en `rutas`), `usa_periodo`, `columnas`, `ordenables` (etiquetas de columna) y `filtros` `[{clave, etiqueta, tipo: seleccion|booleano|texto, opciones: [{valor, etiqueta}]}]`.
+
+`GET /reportes/{choferes|camiones|puntos|rutas|paradas|recolecciones|lecturas|combustible|desvios}` (administrador, 60 por minuto): `fecha_inicio` y `fecha_fin` (`Y-m-d`, obligatorias si `usa_periodo`), `filtros[clave]=valor` (solo los declarados por la tabla; booleanos como `1`/`0`), `orden` (una de `ordenables`) y `direccion` (`asc|desc`; las celdas vacías quedan al final), `pagina` y `por_pagina` (por defecto 50, máximo 200). Responde `{data: {clave, nombre, columnas, filas}, meta: {pagina, por_pagina, total, ultima_pagina}}`. Las filas son las mismas del Excel; las fechas van como `Y-m-d` y los instantes en ISO 8601 UTC. El chofer se filtra por ID porque el nombre está cifrado. `422` con filtros, opciones u orden no válidos; `404` si la tabla no existe.
 
 ## Importación desde el panel
 

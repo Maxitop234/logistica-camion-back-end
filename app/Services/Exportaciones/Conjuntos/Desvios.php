@@ -53,6 +53,33 @@ class Desvios extends ConjuntoTabular
         return parent::filas($registros);
     }
 
+    public function filtros(): array
+    {
+        return [
+            Filtro::chofer(),
+            Filtro::camion(),
+            Filtro::booleano('revisado', 'Revisado'),
+        ];
+    }
+
+    public function ordenables(): array
+    {
+        return ['Inicio' => 'inicio_en', 'Distancia (m)' => 'distancia_m', 'Separación máxima (m)' => 'max_separacion_m'];
+    }
+
+    /**
+     * @param  Builder<DesvioRuta>  $consulta
+     */
+    protected function filtrar(Builder $consulta, string $clave, string|bool $valor): void
+    {
+        match ($clave) {
+            'chofer' => $consulta->where('chofer_id', $valor),
+            'camion' => $consulta->where('camion_id', $valor),
+            'revisado' => $valor ? $consulta->whereNotNull('revisado_en') : $consulta->whereNull('revisado_en'),
+            default => null,
+        };
+    }
+
     /**
      * @param  DesvioRuta  $registro
      */

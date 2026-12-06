@@ -47,21 +47,38 @@ class CatalogoDeConjuntos
     ];
 
     /**
-     * Conjuntos que son listados de registros, con una consulta paginable por
-     * tabla. Los demás (contenedores, rendimiento y KPI) se calculan agregando
-     * todo el período.
+     * Tablas que son listados de registros, con una consulta paginable. Son
+     * las que se pueden ver en la sección Reportes del panel.
      *
-     * @var array<string, list<class-string<ConjuntoTabular<*>>>>
+     * @var array<string, class-string<ConjuntoTabular<*>>>
+     */
+    public const TABLAS = [
+        'choferes' => Choferes::class,
+        'camiones' => Camiones::class,
+        'puntos' => Puntos::class,
+        'rutas' => Rutas::class,
+        'paradas' => Paradas::class,
+        'recolecciones' => Recolecciones::class,
+        'lecturas' => Lecturas::class,
+        'combustible' => Combustible::class,
+        'desvios' => Desvios::class,
+    ];
+
+    /**
+     * Tablas de cada conjunto exportable que es un listado. Los demás
+     * (contenedores, rendimiento y KPI) se calculan agregando todo el período.
+     *
+     * @var array<string, list<key-of<self::TABLAS>>>
      */
     public const TABULARES = [
-        'choferes' => [Choferes::class],
-        'camiones' => [Camiones::class],
-        'puntos' => [Puntos::class],
-        'rutas' => [Rutas::class, Paradas::class],
-        'recolecciones' => [Recolecciones::class],
-        'lecturas' => [Lecturas::class],
-        'combustible' => [Combustible::class],
-        'desvios' => [Desvios::class],
+        'choferes' => ['choferes'],
+        'camiones' => ['camiones'],
+        'puntos' => ['puntos'],
+        'rutas' => ['rutas', 'paradas'],
+        'recolecciones' => ['recolecciones'],
+        'lecturas' => ['lecturas'],
+        'combustible' => ['combustible'],
+        'desvios' => ['desvios'],
     ];
 
     /**
@@ -73,9 +90,32 @@ class CatalogoDeConjuntos
     public function tabulares(string $conjunto): array
     {
         return array_map(
-            static fn (string $clase): ConjuntoTabular => app($clase),
+            fn (string $clave): ConjuntoTabular => $this->tablaDeReporte($clave),
             self::TABULARES[$conjunto] ?? [],
         );
+    }
+
+    /**
+     * @param  key-of<self::TABLAS>  $clave
+     * @return ConjuntoTabular<*>
+     */
+    public function tablaDeReporte(string $clave): ConjuntoTabular
+    {
+        return app(self::TABLAS[$clave]);
+    }
+
+    /**
+     * Conjunto exportable al que pertenece la tabla.
+     */
+    public function conjuntoDeTabla(string $clave): string
+    {
+        foreach (self::TABULARES as $conjunto => $tablas) {
+            if (in_array($clave, $tablas, true)) {
+                return $conjunto;
+            }
+        }
+
+        return $clave;
     }
 
     /**

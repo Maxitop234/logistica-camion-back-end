@@ -38,6 +38,35 @@ class Paradas extends ConjuntoTabular
             ->orderBy('ruta_puntos.id');
     }
 
+    public function filtros(): array
+    {
+        return [
+            Filtro::seleccion('estado', 'Estado', Recolecciones::ESTADOS_PARADA),
+            Filtro::sector(),
+            Filtro::chofer(),
+            Filtro::camion(),
+        ];
+    }
+
+    public function ordenables(): array
+    {
+        return ['Recolectado el' => 'ruta_puntos.hora_real_recoleccion', 'Nivel al vaciar (%)' => 'ruta_puntos.porcentaje_llenado_al_vaciar'];
+    }
+
+    /**
+     * @param  Builder<RutaPunto>  $consulta
+     */
+    protected function filtrar(Builder $consulta, string $clave, string|bool $valor): void
+    {
+        match ($clave) {
+            'estado' => $consulta->where('ruta_puntos.estado_parada', $valor),
+            'sector' => $consulta->whereHas('punto', fn (Builder $q) => $q->where('sector_id', $valor)),
+            'chofer' => $consulta->where('rutas.chofer_id', $valor),
+            'camion' => $consulta->where('rutas.camion_id', $valor),
+            default => null,
+        };
+    }
+
     /**
      * @param  RutaPunto  $registro
      */
