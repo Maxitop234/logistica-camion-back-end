@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Importaciones\ImportarArchivoRequest;
 use App\Models\AuditLog;
 use App\Services\Importaciones\ImportadorDeArchivos;
+use App\Services\Importaciones\PlantillaDeImportacion;
 use App\Services\Puntos\ArchivoDeImportacionInvalido;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 
 class ImportacionController extends Controller
@@ -62,6 +64,19 @@ class ImportacionController extends Controller
         ]);
 
         return response()->json(['data' => $resultado]);
+    }
+
+    /**
+     * Planilla vacía con los encabezados que la importación reconoce sola.
+     *
+     * @param  'choferes'|'camiones'|'puntos'  $tipoImportacion
+     */
+    public function plantilla(PlantillaDeImportacion $plantilla, string $tipoImportacion): Response
+    {
+        return response($plantilla->generar($tipoImportacion), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"plantilla_{$tipoImportacion}.xlsx\"",
+        ]);
     }
 
     private function archivo(ImportarArchivoRequest $request): UploadedFile

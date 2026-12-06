@@ -492,6 +492,8 @@ Una tabla de Reportes tal como se ve: en lugar de `conjuntos`, `tabla` (una de l
 
 `analizar` no guarda: devuelve columnas, mapeo, filas con estado (`valida`, `sin_ubicacion`, `duplicada`, `error`) y resumen. `confirmar` guarda solo las válidas; para choferes devuelve `credenciales` una sola vez (contraseña temporal con cambio obligatorio). Los sectores nuevos se crean sin días de recolección.
 
+`GET /importaciones/{choferes|camiones|puntos}/plantilla` (administrador): `.xlsx` vacío (`plantilla_{tipo}.xlsx`). La primera hoja trae solo los encabezados, que `analizar` reconoce sin mapeo manual, y la segunda (`Instrucciones`) dice si cada columna es obligatoria y cómo llenarla. No incluye filas de ejemplo.
+
 `GET /puntos-por-ubicar`, `POST /puntos-por-ubicar/{id}/ubicar` `{latitud, longitud}`, `DELETE /puntos-por-ubicar/{id}`: filas importadas sin coordenadas.
 
 ## Rutas para varios choferes

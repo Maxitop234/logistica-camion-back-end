@@ -170,6 +170,7 @@ Route::prefix('v1')->group(function () {
 
         // Importación desde .xlsx o .csv con vista previa.
         Route::middleware('throttle:30,1')->prefix('importaciones/{tipoImportacion}')->group(function () {
+            Route::get('plantilla', [ImportacionController::class, 'plantilla']);
             Route::post('analizar', [ImportacionController::class, 'analizar']);
             Route::post('confirmar', [ImportacionController::class, 'confirmar']);
         });

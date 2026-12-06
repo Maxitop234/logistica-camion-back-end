@@ -20,7 +20,7 @@ Una sección **Reportes** en el panel del administrador donde se ve cada tabla d
 1. [x] Cada listado del catálogo es una consulta (`ConjuntoTabular::consulta()`) más el formato de su fila; la exportación no cambia.
 2. [x] `GET /reportes` y `GET /reportes/{tabla}` con filtros, orden y paginación en la base de datos (`docs/API.md` § Reportes).
 3. [x] `GET /exportaciones` acepta los mismos filtros y orden para descargar lo que se ve.
-4. [ ] `GET /importaciones/{tipo}/plantilla` entrega un `.xlsx` vacío con los encabezados esperados.
+4. [x] `GET /importaciones/{tipo}/plantilla` entrega un `.xlsx` vacío con los encabezados esperados.
 5. [ ] Front: sección Reportes en `admin_shell_screen.dart` (tarea FE correspondiente).
 
 ## Criterios de aceptación
@@ -28,10 +28,10 @@ Una sección **Reportes** en el panel del administrador donde se ve cada tabla d
 - [x] Los filtros se aplican en SQL; el chofer se filtra por ID (el nombre está cifrado) y la búsqueda de texto no acepta comodines del usuario.
 - [x] Filtros, columnas de orden y tablas desconocidas responden `422` o `404`; el chofer recibe `403`.
 - [x] El Excel descargado con filtros coincide con la vista.
-- [ ] La plantilla de cada tipo se importa sin cambios de mapeo.
+- [x] La plantilla de cada tipo se importa sin cambios de mapeo.
 
 ## Pruebas
-`tests/Feature/ConjuntosDeReporteTest.php` y `tests/Feature/ExportacionesTest.php`.
+`tests/Feature/ConjuntosDeReporteTest.php`, `tests/Feature/ExportacionesTest.php` y `tests/Feature/PlantillaDeImportacionTest.php`.
 
 ## Archivos
-`app/Services/Exportaciones/Conjuntos/`, `app/Services/Exportaciones/CatalogoDeConjuntos.php`, `app/Services/Reportes/ConsultorDeReportes.php`, `app/Http/Controllers/Api/V1/ReporteController.php`, `app/Http/Requests/Reportes/ConsultarReporteRequest.php`.
+`app/Services/Exportaciones/Conjuntos/`, `app/Services/Exportaciones/CatalogoDeConjuntos.php`, `app/Services/Reportes/ConsultorDeReportes.php`, `app/Http/Controllers/Api/V1/ReporteController.php`, `app/Http/Requests/Reportes/`, `app/Services/Importaciones/PlantillaDeImportacion.php`.
