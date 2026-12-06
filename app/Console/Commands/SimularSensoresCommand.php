@@ -14,7 +14,7 @@ class SimularSensoresCommand extends Command
     public function handle(SimuladorDeSensores $simulador): int
     {
         if (! config('app.demo_mode')) {
-            $this->error('ecoruta:simular-sensores está bloqueado porque APP_DEMO_MODE=false.');
+            $this->error('ecoruta:simular-sensores está bloqueado porque APP_DEMO_MODE=false (o APP_ENV=production).');
 
             return self::FAILURE;
         }

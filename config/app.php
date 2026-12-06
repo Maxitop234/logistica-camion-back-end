@@ -51,7 +51,8 @@ return [
     |
     */
 
-    'demo_mode' => (bool) env('APP_DEMO_MODE', false),
+    // Nunca activo con APP_ENV=production: ahí no existe ninguna función de demostración.
+    'demo_mode' => env('APP_ENV') !== 'production' && (bool) env('APP_DEMO_MODE', false),
 
     /*
     |--------------------------------------------------------------------------

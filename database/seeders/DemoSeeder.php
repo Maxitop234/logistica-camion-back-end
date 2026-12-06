@@ -53,7 +53,7 @@ class DemoSeeder extends Seeder
     {
         if (! config('app.demo_mode')) {
             throw new RuntimeException(
-                'DemoSeeder está bloqueado porque APP_DEMO_MODE=false. '
+                'DemoSeeder está bloqueado porque APP_DEMO_MODE=false (o APP_ENV=production). '
                 .'Activa APP_DEMO_MODE=true solo en el ambiente de demostración; '
                 .'para el ambiente de la empresa usa DatabaseSeeder.'
             );

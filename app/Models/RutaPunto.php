@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
  * @property int $ruta_id
  * @property int $punto_id
  * @property int $orden_parada
- * @property string $estado_llenado_inicial
+ * @property string|null $estado_llenado_inicial
  * @property int|null $porcentaje_llenado_al_vaciar
  * @property string $estado_parada
  * @property string|null $distancia_tramo_km

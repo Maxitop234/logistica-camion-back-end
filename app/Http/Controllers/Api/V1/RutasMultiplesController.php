@@ -31,10 +31,11 @@ class RutasMultiplesController extends Controller
      */
     public function disponibles(PuntosParaRepartirRequest $request): JsonResponse
     {
-        $todos = Punto::orderBy('id')->get();
+        $fecha = $request->validated('fecha_programada');
+        $todos = Punto::with('sector')->orderBy('id')->get();
         $activos = $todos->where('activo', true);
-        $listos = $activos->filter->listoParaRecolectar();
-        $disponibles = $this->creador->puntosDisponibles($request->validated('fecha_programada'));
+        $listos = $activos->filter(fn (Punto $p): bool => $p->entraEnRuta($fecha));
+        $disponibles = $this->creador->puntosDisponibles($fecha);
         $libres = $disponibles->pluck('id')->flip();
 
         // Para repartir según dónde está cada chofer, cuando se sabe.
@@ -67,11 +68,14 @@ class RutasMultiplesController extends Controller
             'origenes_gps' => $recientes,
             'ultimas_posiciones' => $ultimas,
             'activos' => $activos->count(),
-            'alto' => $listos->where('estado_llenado', Punto::ESTADO_ALTO)->count(),
-            'lleno' => $listos->where('estado_llenado', Punto::ESTADO_LLENO)->count(),
+            'alto' => $listos->filter(fn (Punto $p): bool => $p->motivoDeInclusion($fecha) === Punto::MOTIVO_MEDICION && $p->estado_llenado === Punto::ESTADO_ALTO)->count(),
+            'lleno' => $listos->filter(fn (Punto $p): bool => $p->motivoDeInclusion($fecha) === Punto::MOTIVO_MEDICION && $p->estado_llenado === Punto::ESTADO_LLENO)->count(),
+            'sin_medicion_por_calendario' => $listos->filter(fn (Punto $p): bool => $p->motivoDeInclusion($fecha) === Punto::MOTIVO_CALENDARIO)->count(),
             'en_otra_ruta' => $listos->count() - $disponibles->count(),
             'puntos' => $disponibles->map(static fn (Punto $p): array => [
                 ...$basico($p),
+                'tipo_punto' => $p->tipo_punto,
+                'motivo' => $p->motivoDeInclusion($fecha),
                 'estado_llenado' => $p->estado_llenado,
                 'porcentaje_llenado' => $p->porcentaje_llenado,
                 'lectura_en' => $p->ultima_actualizacion_estado?->toIso8601String(),
@@ -82,9 +86,9 @@ class RutasMultiplesController extends Controller
                     ...$basico($p),
                     'motivo' => match (true) {
                         ! $p->activo => 'Punto desactivado',
-                        $p->listoParaRecolectar() => 'Ya está en otra ruta de esa fecha',
-                        $p->estado_llenado === null => 'Sin medición: solo entran Alto y Lleno',
-                        default => 'Nivel menor a Alto',
+                        $p->entraEnRuta($fecha) => 'Ya está en otra ruta de esa fecha',
+                        $p->estadoVigente() => 'Nivel menor a Alto',
+                        default => 'Sin medición y su sector no recolecta ese día',
                     },
                 ])
                 ->values()

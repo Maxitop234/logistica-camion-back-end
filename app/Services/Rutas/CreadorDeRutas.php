@@ -24,6 +24,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CreadorDeRutas
 {
+    public const LICENCIA_SIN_VERIFICAR = 'El chofer seleccionado no tiene la licencia de conducir verificada. Pídele que suba el PDF de su licencia y verifícala en Choferes antes de asignarle una ruta.';
+
     private const PUNTO_TOMADO = 'Uno de los puntos acaba de quedar en otra ruta de esa fecha. Vuelve a generar.';
 
     public function __construct(
@@ -41,6 +43,9 @@ class CreadorDeRutas
         }
         if (! $chofer->user->is_active || ! $chofer->disponible) {
             throw new RutaNoDisponible('El chofer seleccionado no está disponible.');
+        }
+        if ($chofer->licencia_estado !== Chofer::LICENCIA_VERIFICADA) {
+            throw new RutaNoDisponible(self::LICENCIA_SIN_VERIFICAR, 422);
         }
         if ($camion->chofer_actual_id !== null && $camion->chofer_actual_id !== $chofer->id) {
             throw new RutaNoDisponible('El camión seleccionado ya tiene otro chofer asignado.');
@@ -70,14 +75,15 @@ class CreadorDeRutas
     {
         $tomados = $this->puntosTomados($fecha)->flip();
 
-        return Punto::where('activo', true)->orderBy('id')->get()
-            ->filter(fn (Punto $p): bool => $p->listoParaRecolectar() && ! $tomados->has($p->id))
+        return Punto::with('sector')->where('activo', true)->orderBy('id')->get()
+            ->filter(fn (Punto $p): bool => $p->entraEnRuta($fecha) && ! $tomados->has($p->id))
             ->values();
     }
 
     /**
      * Los `$cantidad` puntos más llenos: Lleno antes que Alto, dentro del
      * mismo nivel el mayor porcentaje y, en empate, la lectura más antigua.
+     * Los puntos sin medición vigente (entran por calendario) van al final.
      *
      * @param  Collection<int, Punto>  $puntos
      * @return Collection<int, Punto>
@@ -85,8 +91,12 @@ class CreadorDeRutas
     public static function masLlenos(Collection $puntos, int $cantidad): Collection
     {
         $clave = static fn (Punto $p): array => [
-            $p->estado_llenado === Punto::ESTADO_LLENO ? 0 : 1,
-            -(int) $p->porcentaje_llenado,
+            match (true) {
+                $p->estado_llenado === Punto::ESTADO_LLENO && $p->estadoVigente() => 0,
+                $p->estado_llenado === Punto::ESTADO_ALTO && $p->estadoVigente() => 1,
+                default => 2,
+            },
+            $p->estadoVigente() ? -(int) $p->porcentaje_llenado : 0,
             $p->ultima_actualizacion_estado?->getTimestamp() ?? 0,
             $p->id,
         ];
@@ -153,7 +163,7 @@ class CreadorDeRutas
 
         $activos = Punto::where('activo', true)->count();
         $incluidos = array_sum(array_map(static fn (array $p): int => $p['puntos']->count(), $planes));
-        $excluidos = max(0, $activos - Punto::where('activo', true)->get()->filter->listoParaRecolectar()->count());
+        $excluidos = max(0, $activos - Punto::with('sector')->where('activo', true)->get()->filter(fn (Punto $p): bool => $p->entraEnRuta($fecha))->count());
         $adminId = $admin !== null ? Administrador::where('user_id', $admin->id)->value('id') : null;
 
         try {
@@ -175,9 +185,9 @@ class CreadorDeRutas
                     throw new RutaNoDisponible(self::PUNTO_TOMADO, 409);
                 }
                 // Pudo desactivarse o bajar de nivel mientras se calculaba el recorrido.
-                $sinNivel = $bloqueados->reject->listoParaRecolectar();
+                $sinNivel = $bloqueados->reject(fn (Punto $p): bool => $p->entraEnRuta($fecha));
                 if ($sinNivel->isNotEmpty()) {
-                    throw new RutaNoDisponible('Ya no están activos en Alto o Lleno: '.$sinNivel->take(5)->pluck('nombre')->implode(', ').'. Vuelve a generar.', 409);
+                    throw new RutaNoDisponible('Ya no entran en una ruta de esa fecha (desactivados, con nivel menor a Alto o fuera del calendario de su sector): '.$sinNivel->take(5)->pluck('nombre')->implode(', ').'. Vuelve a generar.', 409);
                 }
                 if ($revalidar !== null) {
                     $revalidar($this->puntosDisponibles($fecha));

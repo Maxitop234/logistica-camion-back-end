@@ -103,7 +103,7 @@ Los 12 sectores reales (planilla de georreferenciación, cierre de mayo de 2026)
 | `estado_llenado` | string null | `vacio`, `bajo`, `medio`, `alto`, `lleno` (enum `EstadoLlenado`); `null` = nunca medido |
 | `porcentaje_llenado` | smallint 0–100 null | `null` = nunca medido o estado ajustado sin porcentaje |
 | `peso_actual_kg` | decimal(6,2) null | |
-| `origen_actualizacion` | string(24) | `manual`, `chofer` (observación en terreno), `sensor_iot`, `recoleccion` (enum `OrigenEstado`) |
+| `origen_actualizacion` | string(24) | `manual`, `chofer` (observación en terreno), `sensor_iot`, `recoleccion` (enum `OrigenEstado`); null mientras el punto nunca se ha medido |
 | `ultima_actualizacion_estado` | timestamp null | |
 | `estado_vigente_hasta` | timestampTz null | La calcula `VigenciaDeEstado` al guardar; después de esa hora el estado cuenta como desconocido y el punto entra por calendario ([ADR-0013](ADR/0013-estado-de-puntos-sin-sensor.md)) |
 | `altura_contenedor_cm` | decimal(6,2) | Calibración del sensor ultrasónico (por defecto 120) |

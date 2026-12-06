@@ -1,6 +1,6 @@
 # ADR-0013: Estado de los puntos sin sensor y criterio para incluirlos en la ruta
 
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 - **Fecha:** 2026-11-18
 - **Relacionado con:** BE-03, BE-10, BE-11, FE-11; ADR-0009 (KPI-04 y KPI-06)
 

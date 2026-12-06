@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# EcoRuta · Demo en AWS Academy Learner Lab: una EC2 con Docker Compose
+# EcoRuta · Ambiente real en AWS Academy Learner Lab: una EC2 con Docker Compose
 #
 #   caddy (HTTPS automático + panel web) → api (Laravel, Dockerfile de la raíz) → db (PostGIS)
 #   URLs: https://panel.<ip-con-guiones>.sslip.io y https://api.<ip-con-guiones>.sslip.io
@@ -9,7 +9,8 @@
 #   docker/aws/ecoruta-aws.sh              todo: infra + desplegar (+ sembrar la primera vez)
 #   docker/aws/ecoruta-aws.sh infra        llave SSH, grupo de seguridad, EC2 e IP elástica
 #   docker/aws/ecoruta-aws.sh desplegar    sube el último commit del backend, compila y sube el panel, migra
-#   docker/aws/ecoruta-aws.sh sembrar      DemoSeeder + 3 meses de historial (regenera el historial)
+#   docker/aws/ecoruta-aws.sh sembrar      solo datos reales: cuenta de administrador, sectores y calendario (sin demo ni historial)
+#   docker/aws/ecoruta-aws.sh limpiar      ecoruta:preparar-produccion (interactivo): deja una base con datos de demo en el estado real
 #   docker/aws/ecoruta-aws.sh estado | ssh | logs [servicio] | detener | iniciar | destruir
 #
 # Todo es idempotente: volver a ejecutarlo reutiliza lo que ya existe (se busca por la etiqueta Name).
@@ -20,11 +21,11 @@
 # mantiene las URLs y restart: unless-stopped vuelve a levantar los contenedores.
 #
 # Secretos: se generan una sola vez en .env.aws (raíz del repo, ignorado por git) y se copian
-# al servidor como /opt/ecoruta/.env. Ahí quedan las claves de acceso de la demo (DEMO_*).
+# al servidor como /opt/ecoruta/.env. Ahí quedan la cuenta inicial del administrador (ADMIN_EMAIL, ADMIN_PASSWORD) y el resto de secretos.
 #
 # Variables opcionales: TIPO_INSTANCIA (t3.medium) · DISCO_GB (30) · AWS_REGION (us-east-1)
 #   SSH_CIDR (tu IP pública/32) · DOMINIO_BASE (sslip.io) · API_HOST · PANEL_HOST
-#   DIR_FRONT (../logistica_camion_front_end) · DEMO_ADMIN_EMAIL · CON_PANEL=0 (no recompila el panel)
+#   DIR_FRONT (../logistica_camion_front_end) · ADMIN_EMAIL · CON_PANEL=0 (no recompila el panel)
 # =============================================================================
 set -Eeuo pipefail
 shopt -s inherit_errexit
@@ -284,10 +285,10 @@ preparar_env() {
         (umask 077 && cp "$DIR_BACK/.env.example" "$ENV_LOCAL")
         poner APP_KEY "base64:$(openssl rand -base64 32)"
         poner DB_PASSWORD "$(openssl rand -hex 24)"
-        poner DEMO_ADMIN_EMAIL "${DEMO_ADMIN_EMAIL:-admin@ecoruta.cl}"
-        poner DEMO_ADMIN_PASSWORD "$(clave)"
-        poner DEMO_CHOFER_PASSWORD "$(clave)"
     fi
+    # Cuenta inicial del administrador (se pide cambiar la contraseña al primer ingreso).
+    grep -q '^ADMIN_EMAIL=.\+' "$ENV_LOCAL" || poner ADMIN_EMAIL "${ADMIN_EMAIL:-admin@ecoruta.cl}"
+    grep -q '^ADMIN_PASSWORD=.\+' "$ENV_LOCAL" || poner ADMIN_PASSWORD "$(clave)"
     chmod 600 "$ENV_LOCAL"
 
     # Valores del ambiente: se reescriben en cada despliegue (los secretos de arriba no).
@@ -297,7 +298,7 @@ preparar_env() {
     done <<EOF
 APP_ENV production
 APP_DEBUG false
-APP_DEMO_MODE true
+APP_DEMO_MODE false
 APP_URL https://$API_HOST
 FRONTEND_URL https://$PANEL_HOST
 CORS_ALLOWED_ORIGINS https://$PANEL_HOST
@@ -350,7 +351,7 @@ subir_panel() {
     fi
     log "Compilando el panel web contra https://$API_HOST"
     (cd "$DIR_FRONT" && flutter build web --release -o "$salida" \
-        --dart-define=API_BASE_URL="https://$API_HOST" --dart-define=APP_DEMO_MODE=true)
+        --dart-define=API_BASE_URL="https://$API_HOST" --dart-define=APP_DEMO_MODE=false)
     log "Subiendo el panel"
     remoto "mkdir -p $DIR_REMOTO/panel && find $DIR_REMOTO/panel -mindepth 1 -delete"
     tar -C "$salida" -cf - . | remoto "tar -x -C $DIR_REMOTO/panel"
@@ -372,9 +373,10 @@ desplegar() {
 }
 
 sembrar() {
-    log "Sembrando la demo (DemoSeeder + 3 meses de historial)"
-    remoto "cd $DIR_REMOTO && sudo docker compose exec -T api php artisan db:seed --class=DemoSeeder --force \
-        && sudo docker compose exec -T api php artisan ecoruta:generar-historial --meses=3 \
+    # Con APP_DEMO_MODE=false, DatabaseSeeder crea solo el administrador (ADMIN_EMAIL/ADMIN_PASSWORD)
+    # y los sectores reales con su calendario. Los puntos reales se importan desde el panel.
+    log "Sembrando datos reales (administrador, sectores y calendario; sin demo ni historial)"
+    remoto "cd $DIR_REMOTO && sudo docker compose exec -T api php artisan db:seed --class=DatabaseSeeder --force \
         && touch $DIR_REMOTO/.sembrado"
 }
 
@@ -397,11 +399,11 @@ resumen() {
 
   Panel web : https://$PANEL_HOST
   API       : https://$API_HOST/api/v1   (salud: https://$API_HOST/up)
-  Accesos   : DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD y DEMO_CHOFER_PASSWORD en $ENV_LOCAL
+  Acceso    : ADMIN_EMAIL y ADMIN_PASSWORD en $ENV_LOCAL (piden cambiar la contraseña al ingresar)
   Servidor  : $0 ssh   ·   $0 logs api
 
   APK contra este servidor (en $DIR_FRONT):
-    flutter build apk --release --target-platform android-arm64 --dart-define=API_BASE_URL=https://$API_HOST --dart-define=APP_DEMO_MODE=true
+    flutter build apk --release --target-platform android-arm64 --dart-define=API_BASE_URL=https://$API_HOST --dart-define=APP_DEMO_MODE=false
 
 EOF
 }
@@ -491,6 +493,10 @@ sembrar)
     cargar_ip
     calcular_hosts
     sembrar
+    ;;
+limpiar)
+    cargar_ip
+    exec ssh "${SSH_OPTS[@]}" -t "$USUARIO_SSH@$IP" "cd $DIR_REMOTO && sudo docker compose exec api php artisan ecoruta:preparar-produccion"
     ;;
 estado) estado ;;
 ssh)

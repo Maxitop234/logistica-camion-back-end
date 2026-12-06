@@ -10,15 +10,15 @@ Cada decisión importante se registra en un archivo corto e inmutable, el *Archi
 | [0002](0002-api-rest-laravel-con-sanctum-y-roles.md) | API REST en Laravel, versionada, con Sanctum y roles | Aceptada | 2026-10-23 |
 | [0003](0003-postgresql-con-postgis.md) | PostgreSQL con PostGIS como base de datos | Aceptada | 2026-10-24 |
 | [0004](0004-gps-desde-el-telefono-del-chofer.md) | Rastreo GPS desde el teléfono del chofer | Aceptada | 2026-10-24 |
-| [0005](0005-openstreetmap-y-osrm-en-lugar-de-google-maps.md) | OpenStreetMap y OSRM en lugar de Google Maps Platform | **Propuesta** | 2026-11-18 |
+| [0005](0005-openstreetmap-y-osrm-en-lugar-de-google-maps.md) | OpenStreetMap y OSRM en lugar de Google Maps Platform | **Aceptada** | 2026-11-18 |
 | [0006](0006-cifrado-de-datos-personales-del-chofer.md) | Cifrado de los datos personales del chofer | Aceptada | 2026-11-14 |
-| [0007](0007-conectividad-del-nodo-iot.md) | Conectividad del nodo IoT (Wi-Fi, celular o LoRaWAN) | **Propuesta** | 2026-11-18 |
+| [0007](0007-conectividad-del-nodo-iot.md) | Conectividad del nodo IoT (Wi-Fi, celular o LoRaWAN) | **Aceptada** | 2026-11-18 |
 | [0008](0008-sincronizacion-offline-idempotente.md) | Sincronización offline idempotente con `sync_uuid` | Aceptada | 2026-10-24 |
-| [0009](0009-kpi-como-resultado-contra-meta.md) | KPI definidos como resultado contra una meta | **Propuesta** | 2026-11-18 |
-| [0010](0010-validacion-documental-de-licencias.md) | Validación documental de las licencias de conducir | **Propuesta** | 2026-11-18 |
+| [0009](0009-kpi-como-resultado-contra-meta.md) | KPI definidos como resultado contra una meta | **Aceptada** | 2026-11-18 |
+| [0010](0010-validacion-documental-de-licencias.md) | Validación documental de las licencias de conducir | **Aceptada** | 2026-11-18 |
 | [0011](0011-tiempo-real-por-polling-http.md) | Tiempo real mediante polling HTTP | Aceptada | 2026-10-28 |
 | [0012](0012-token-por-dispositivo-iot.md) | Autenticación de cada sensor con su propio token | Aceptada | 2026-10-28 |
-| [0013](0013-estado-de-puntos-sin-sensor.md) | Estado de los puntos sin sensor y criterio para incluirlos en la ruta | **Propuesta** | 2026-11-18 |
+| [0013](0013-estado-de-puntos-sin-sensor.md) | Estado de los puntos sin sensor y criterio para incluirlos en la ruta | **Aceptada** | 2026-11-18 |
 
 El cliente Flutter tiene sus propios ADR en `../logistica_camion_front_end/docs/ADR/`.
 

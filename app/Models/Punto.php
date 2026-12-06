@@ -6,6 +6,7 @@ use App\Enums\EstadoLlenado;
 use App\Enums\OrigenEstado;
 use App\Enums\TipoPunto;
 use App\Services\Puntos\VigenciaDeEstado;
+use App\Support\DiaDeNegocio;
 use Database\Factories\PuntoFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -41,7 +42,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $porcentaje_llenado
  * @property string|null $peso_actual_kg
  * @property Carbon|null $ultima_actualizacion_estado
- * @property string $origen_actualizacion
+ * @property string|null $origen_actualizacion
  * @property Carbon|null $estado_vigente_hasta
  * @property string $altura_contenedor_cm
  * @property string|null $sensor_codigo
@@ -132,6 +133,10 @@ class Punto extends Model
     public const ESTADO_ALTO = 'alto';
 
     public const ESTADO_LLENO = 'lleno';
+
+    public const MOTIVO_MEDICION = 'medicion';
+
+    public const MOTIVO_CALENDARIO = 'calendario';
 
     /** @var array<int, string> */
     public const ESTADOS_LISTOS = [self::ESTADO_ALTO, self::ESTADO_LLENO];
@@ -253,6 +258,39 @@ class Punto extends Model
     public function listoParaRecolectar(): bool
     {
         return $this->activo && in_array($this->estado_llenado, self::ESTADOS_LISTOS, true);
+    }
+
+    /**
+     * Si entra en una ruta de esa fecha y por qué (ADR-0013): con medición
+     * vigente solo cuentan Alto y Lleno (`medicion`); sin medición vigente
+     * (nunca medido o vencida) entra si su sector recolecta ese día
+     * (`calendario`). `null` si no entra.
+     *
+     * @param  string  $fecha  Fecha `Y-m-d` de la ruta.
+     */
+    public function motivoDeInclusion(string $fecha): ?string
+    {
+        if (! $this->activo) {
+            return null;
+        }
+
+        $dia = DiaDeNegocio::inicioDelDia($fecha);
+        $referencia = $dia->greaterThan(now()) ? $dia : now();
+
+        if ($this->estado_llenado !== null && app(VigenciaDeEstado::class)->estaVigente($this, $referencia)) {
+            return in_array($this->estado_llenado, self::ESTADOS_LISTOS, true) ? self::MOTIVO_MEDICION : null;
+        }
+
+        $sector = $this->sector_id === null ? null : ($this->relationLoaded('sector') ? $this->sector : $this->sector()->first());
+
+        return $sector instanceof Sector && $sector->activo && $sector->esDiaDeRecoleccion($dia)
+            ? self::MOTIVO_CALENDARIO
+            : null;
+    }
+
+    public function entraEnRuta(string $fecha): bool
+    {
+        return $this->motivoDeInclusion($fecha) !== null;
     }
 
     /**

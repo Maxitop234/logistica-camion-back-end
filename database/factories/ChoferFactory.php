@@ -25,6 +25,7 @@ class ChoferFactory extends Factory
             'nombre_cifrado' => fake()->name(),
             'rut_hash' => Chofer::hashRut($rut),
             'licencia_clase' => 'A4',
+            'licencia_estado' => Chofer::LICENCIA_VERIFICADA,
             'telefono_cifrado' => fake()->numerify('+569########'),
             'disponible' => true,
         ];
@@ -38,5 +39,13 @@ class ChoferFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'disponible' => false,
         ]);
+    }
+
+    /**
+     * Chofer recién creado: sin PDF de licencia ni verificación.
+     */
+    public function sinLicencia(): static
+    {
+        return $this->state(fn () => ['licencia_estado' => Chofer::LICENCIA_PENDIENTE]);
     }
 }

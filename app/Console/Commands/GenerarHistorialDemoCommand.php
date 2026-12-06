@@ -48,7 +48,7 @@ class GenerarHistorialDemoCommand extends Command
     {
         if (! config('app.demo_mode')) {
             $this->error(
-                'El comando ecoruta:generar-historial está bloqueado porque APP_DEMO_MODE=false. '
+                'El comando ecoruta:generar-historial está bloqueado porque APP_DEMO_MODE=false (o APP_ENV=production). '
                 .'Solo puede ejecutarse en el ambiente de demostración.'
             );
 

@@ -94,7 +94,7 @@ class RutaController extends Controller
             $listos = $creador->puntosDisponibles($datos['fecha_programada']);
             if ($listos->isEmpty()) {
                 return response()->json([
-                    'message' => 'No hay puntos en estado alto o lleno para generar la ruta.',
+                    'message' => 'No hay puntos para esa fecha: ninguno está en Alto o Lleno y ningún sector sin medición recolecta ese día.',
                 ], 422);
             }
 

@@ -18,7 +18,7 @@ beforeEach(function () {
         'nombre_completo' => 'María Administradora',
     ]);
 
-    $this->chofer = Chofer::factory()->create(['nombre_cifrado' => 'Carlos Chofer']);
+    $this->chofer = Chofer::factory()->sinLicencia()->create(['nombre_cifrado' => 'Carlos Chofer']);
     $this->choferUser = $this->chofer->user;
 });
 
@@ -94,7 +94,7 @@ test('respeta control de roles y permite descargar solo el pdf autorizado', func
         ->post('/api/v1/chofer/licencia', ['archivo' => pdfValido()], ['Accept' => 'application/json'])
         ->assertCreated();
 
-    $otroChofer = Chofer::factory()->create();
+    $otroChofer = Chofer::factory()->sinLicencia()->create();
 
     // El propio chofer puede ver su archivo; otro chofer sin archivo recibe 404.
     $this->actingAs($this->choferUser, 'sanctum')

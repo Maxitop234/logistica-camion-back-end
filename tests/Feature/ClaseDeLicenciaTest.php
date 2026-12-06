@@ -7,7 +7,7 @@ use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
     Storage::fake('local');
-    $this->chofer = Chofer::factory()->create([
+    $this->chofer = Chofer::factory()->sinLicencia()->create([
         'licencia_clase' => null,
         'licencia_archivo_path' => 'licencias/hoja.pdf',
     ]);

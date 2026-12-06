@@ -17,7 +17,7 @@ beforeEach(function () {
         'nombre_completo' => 'María Administradora',
     ]);
 
-    $this->chofer = Chofer::factory()->create(['nombre_cifrado' => 'Carlos Chofer']);
+    $this->chofer = Chofer::factory()->sinLicencia()->create(['nombre_cifrado' => 'Carlos Chofer']);
     $this->choferUser = $this->chofer->user;
 });
 
@@ -87,7 +87,7 @@ test('admin recibe alerta de PDF pendiente de revision y puede verificar y desve
 });
 
 test('chofer consulta notificaciones, marca una o todas como leidas y no accede a las de otro chofer', function () {
-    $otroChofer = Chofer::factory()->create();
+    $otroChofer = Chofer::factory()->sinLicencia()->create();
 
     $n1 = NotificacionChofer::crear($this->chofer, NotificacionChofer::TIPO_LICENCIA_VERIFICADA, 'Título 1', 'Mensaje 1');
     NotificacionChofer::crear($this->chofer, NotificacionChofer::TIPO_CUENTA_REACTIVADA, 'Título 2', 'Mensaje 2');

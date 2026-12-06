@@ -131,6 +131,10 @@ Errores: `401 Credenciales inválidas.` · `403 La cuenta está desactivada.` ·
 
 Comandos (solo con acceso al servidor): `php artisan ecoruta:restablecer-admin {email} [--sin-2fa]` y `php artisan ecoruta:crear-admin` (interactivo; se niega con `APP_DEMO_MODE=true`). Ambos dejan contraseña temporal con cambio forzado.
 
+Ambiente real desde una base con datos de demostración: `php artisan ecoruta:preparar-produccion [--dry-run]` (interactivo, una transacción, idempotente; se niega con `APP_DEMO_MODE=true`). Deja tres cuentas con cambio obligatorio de contraseña (`admin@ecoruta.cl` y dos choferes nuevos), los puntos reales sin medición, y borra historial, sensores, camiones, sesiones y cachés; conserva sectores y calendario. Con `APP_ENV=production` el modo demo nunca se activa (`config('app.demo_mode')` es siempre `false`) y los comandos y seeders de demostración se niegan.
+
+`GET /rutas/multiples/disponibles` entrega `sin_medicion_por_calendario` y, por punto, `motivo` (`medicion` o `calendario`) y `tipo_punto` (ADR-0013).
+
 ### 3.3 Camiones — `role:administrador`
 
 **Recurso `Camion`**
