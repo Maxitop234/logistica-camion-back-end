@@ -72,6 +72,34 @@ class ExportadorDeDatos
     }
 
     /**
+     * Una tabla de la sección Reportes tal como se ve: con sus filtros y su
+     * orden, completa (sin paginar). Los filtros aplicados quedan escritos en
+     * el encabezado del archivo.
+     *
+     * @param  key-of<CatalogoDeConjuntos::TABLAS>  $clave
+     * @param  CarbonImmutable  $inicio  Inicio del primer día; en las tablas sin período, hoy.
+     * @param  CarbonImmutable  $fin  Inicio del último día; en las tablas sin período, hoy.
+     * @param  array<string, mixed>  $filtros  Valores ya validados.
+     * @return array{contenido: string, nombre: string, tipo: string}
+     */
+    public function generarTabla(string $clave, string $formato, CarbonImmutable $inicio, CarbonImmutable $fin, array $filtros = [], ?string $orden = null, string $direccion = 'asc'): array
+    {
+        $tabular = $this->catalogo->tablaDeReporte($clave);
+        $tabla = $tabular->tablaFiltrada($inicio, $fin->endOfDay(), $filtros, $orden, $direccion);
+        $aplicados = $tabular->describirFiltros($filtros);
+
+        $base = sprintf('%s_%s_%s%s', $clave, $inicio->format('Y-m-d'), $fin->format('Y-m-d'), $aplicados === [] ? '' : '_filtrado');
+        $periodo = [$inicio->format('d-m-Y'), $fin->format('d-m-Y')];
+        $generado = DiaDeNegocio::ahora()->format('d-m-Y H:i');
+
+        return match ($formato) {
+            'pdf' => ['contenido' => $this->pdf([$tabla], null, $periodo, $generado, $aplicados), 'nombre' => "{$base}.pdf", 'tipo' => 'application/pdf'],
+            'xlsx' => ['contenido' => $this->xlsx([$tabla], $periodo, $generado, $aplicados), 'nombre' => "{$base}.xlsx", 'tipo' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+            default => ['contenido' => $this->csv($tabla, $periodo, $generado, $aplicados), 'nombre' => "{$base}.csv", 'tipo' => 'text/csv; charset=UTF-8'],
+        };
+    }
+
+    /**
      * @param  list<string>  $kpiIds
      * @return array<string, mixed>
      */
@@ -157,8 +185,9 @@ class ExportadorDeDatos
     /**
      * @param  list<Tabla>  $tablas
      * @param  array{0: string, 1: string}  $periodo
+     * @param  list<array{0: string, 1: string}>  $filtros  Filtros aplicados (etiqueta, valor).
      */
-    private function xlsx(array $tablas, array $periodo, string $generado): string
+    private function xlsx(array $tablas, array $periodo, string $generado, array $filtros = []): string
     {
         $ruta = (string) tempnam(sys_get_temp_dir(), 'exp');
         $negrita = new Style(fontBold: true);
@@ -176,6 +205,9 @@ class ExportadorDeDatos
         $writer->addRow($this->filaXlsx(['Período desde', $periodo[0]]));
         $writer->addRow($this->filaXlsx(['Período hasta', $periodo[1]]));
         $writer->addRow($this->filaXlsx(['Generado', $generado]));
+        foreach ($filtros as [$etiqueta, $valor]) {
+            $writer->addRow(new Row([new StringCell("Filtro: {$etiqueta}"), new StringCell($valor)]));
+        }
         $writer->addRow(new Row([new EmptyCell(null)]));
         $writer->addRow(new Row([new StringCell('Hoja', $negrita), new StringCell('Filas', $negrita)]));
         $nombres = $this->nombresDeHoja($tablas);
@@ -246,13 +278,15 @@ class ExportadorDeDatos
      * CSV para Excel en español: UTF-8 con BOM, separador `;` y coma decimal.
      *
      * @param  array{0: string, 1: string}  $periodo
+     * @param  list<array{0: string, 1: string}>  $filtros  Filtros aplicados (etiqueta, valor).
      */
-    private function csv(Tabla $tabla, array $periodo, string $generado): string
+    private function csv(Tabla $tabla, array $periodo, string $generado, array $filtros = []): string
     {
         $lineas = [
             [$tabla->nombre],
             ['Período', $periodo[0], $periodo[1]],
             ['Generado', $generado],
+            ...array_map(static fn (array $f): array => ["Filtro: {$f[0]}", $f[1]], $filtros),
             [],
             $tabla->columnas,
             ...$tabla->filas,
@@ -305,8 +339,9 @@ class ExportadorDeDatos
      * @param  list<Tabla>  $tablas
      * @param  array<string, mixed>|null  $dashboard
      * @param  array{0: string, 1: string}  $periodo
+     * @param  list<array{0: string, 1: string}>  $filtros  Filtros aplicados (etiqueta, valor).
      */
-    private function pdf(array $tablas, ?array $dashboard, array $periodo, string $generado): string
+    private function pdf(array $tablas, ?array $dashboard, array $periodo, string $generado, array $filtros = []): string
     {
         $listados = array_map(fn (Tabla $t): array => [
             'nombre' => $t->nombre,
@@ -322,6 +357,7 @@ class ExportadorDeDatos
                 'dashboard' => $dashboard,
                 'listados' => $listados,
                 'periodo' => $periodo,
+                'filtros' => $filtros,
                 'generadoEn' => $generado,
             ])->setPaper('a4', 'landscape');
 

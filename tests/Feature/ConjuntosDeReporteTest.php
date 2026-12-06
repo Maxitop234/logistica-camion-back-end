@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Camion;
 use App\Models\CargaCombustible;
 use App\Models\Chofer;
@@ -16,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 
 /**
  * Datos de noviembre con dos rutas dentro del período y una fuera, para que
@@ -235,5 +237,86 @@ describe('API de reportes', function () {
         Sanctum::actingAs($this->datos['ana']->user);
         $this->getJson('/api/v1/reportes')->assertForbidden();
         $this->getJson('/api/v1/reportes/puntos')->assertForbidden();
+    });
+});
+
+/**
+ * @return array<string, list<list<mixed>>>
+ */
+function hojasDelExcelDeReporte(string $contenido): array
+{
+    $ruta = (string) tempnam(sys_get_temp_dir(), 'x');
+    file_put_contents($ruta, $contenido);
+    $reader = new XlsxReader;
+    $reader->open($ruta);
+    $hojas = [];
+    foreach ($reader->getSheetIterator() as $hoja) {
+        foreach ($hoja->getRowIterator() as $fila) {
+            $hojas[$hoja->getName()][] = $fila->toArray();
+        }
+    }
+    $reader->close();
+    unlink($ruta);
+
+    return $hojas;
+}
+
+describe('exportación de una tabla de reportes', function () {
+    beforeEach(function () {
+        Sanctum::actingAs(User::factory()->create(['role' => 'administrador']));
+        $this->datos = datosDeReporte();
+    });
+
+    $noviembre = 'fecha_inicio=2026-11-01&fecha_fin=2026-11-30';
+
+    it('descarga en Excel exactamente lo que muestra la vista, con los filtros en el resumen', function () use ($noviembre) {
+        $consulta = "{$noviembre}&filtros[estado]=omitido&filtros[camion]={$this->datos['c1']->id}";
+        $vista = $this->getJson("/api/v1/reportes/paradas?{$consulta}")->assertOk();
+
+        $respuesta = $this->get("/api/v1/exportaciones?formato=xlsx&tabla=paradas&{$consulta}")
+            ->assertOk()
+            ->assertHeader('Content-Disposition', 'attachment; filename="paradas_2026-11-01_2026-11-30_filtrado.xlsx"');
+        $hojas = hojasDelExcelDeReporte($respuesta->getContent());
+
+        expect(array_keys($hojas))->toBe(['Resumen', 'Paradas'])
+            ->and($hojas['Resumen'])->toContain(['Filtro: Estado', 'Omitida'], ['Filtro: Camión', 'BB2222'])
+            ->and($hojas['Paradas'][0])->toBe($vista->json('data.columnas'))
+            ->and(count($hojas['Paradas']) - 1)->toBe($vista->json('meta.total'))
+            ->and(array_column(array_slice($hojas['Paradas'], 1), 3))->toBe(array_column($vista->json('data.filas'), 3));
+    });
+
+    it('respeta el orden y neutraliza fórmulas en los filtros del CSV', function () {
+        $contenido = $this->get('/api/v1/exportaciones?formato=csv&tabla=camiones&orden=Patente&direccion=desc')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->getContent();
+        expect(strpos($contenido, 'BB2222'))->toBeLessThan(strpos($contenido, 'AA1111'))
+            ->and($contenido)->not->toContain('Filtro:');
+
+        $buscado = $this->get('/api/v1/exportaciones?formato=csv&tabla=puntos&filtros[buscar]=%3Dcmd')->assertOk()->getContent();
+        expect($buscado)->toContain("Filtro: Nombre o dirección;'=cmd")
+            ->not->toContain('Punto Plaza');
+    });
+
+    it('genera el PDF de una tabla filtrada', function () use ($noviembre) {
+        $this->get("/api/v1/exportaciones?formato=pdf&tabla=lecturas&{$noviembre}&filtros[origen]=sensor_iot")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+    });
+
+    it('valida la combinación de tabla, conjuntos, período y filtros', function () use ($noviembre) {
+        $this->getJson("/api/v1/exportaciones?formato=xlsx&tabla=puntos&conjuntos=puntos&{$noviembre}")->assertUnprocessable()->assertJsonValidationErrors('conjuntos');
+        $this->getJson("/api/v1/exportaciones?formato=xlsx&conjuntos=puntos&filtros[buscar]=x&{$noviembre}")->assertUnprocessable()->assertJsonValidationErrors('filtros');
+        $this->getJson('/api/v1/exportaciones?formato=xlsx&tabla=lecturas')->assertUnprocessable()->assertJsonValidationErrors(['fecha_inicio', 'fecha_fin']);
+        $this->getJson("/api/v1/exportaciones?formato=xlsx&tabla=lecturas&{$noviembre}&filtros[chofer]=1")->assertUnprocessable()->assertJsonValidationErrors('filtros');
+        $this->getJson("/api/v1/exportaciones?formato=xlsx&tabla=users&{$noviembre}")->assertUnprocessable()->assertJsonValidationErrors('tabla');
+        $this->get('/api/v1/exportaciones?formato=xlsx&tabla=puntos')->assertOk();
+    });
+
+    it('audita la exportación sin guardar el texto buscado', function () {
+        $this->get('/api/v1/exportaciones?formato=csv&tabla=puntos&filtros[buscar]=Bulnes&filtros[activo]=1')->assertOk();
+
+        expect(AuditLog::query()->where('accion', 'datos_exportados')->latest('id')->first()->detalles)
+            ->toEqual(['tabla' => 'puntos', 'formato' => 'csv', 'filtros' => ['buscar', 'activo']]);
     });
 });

@@ -478,6 +478,8 @@ KPI: KPI-01/02 usan el gasto real de las cargas de cada camión y solo sin regis
 
 `GET /exportaciones` (administrador): `conjuntos` (separados por coma: `choferes, camiones, puntos, rutas, recolecciones, lecturas, combustible, desvios, contenedores, rendimiento_choferes, rendimiento_camiones, kpis`), `formato` (`pdf|xlsx|csv`), `fecha_inicio`, `fecha_fin` (`Y-m-d`) y `kpis` opcional (`KPI-01,…`; vacío = todos). El archivo incluye período y fecha de generación; con varias tablas en CSV entrega un `.zip`. Choferes, camiones y puntos son la foto actual; el resto se filtra por período. No incluye RUT ni teléfonos. El PDF muestra hasta 500 filas por tabla. Excel requiere la extensión `zip` de PHP.
 
+Una tabla de Reportes tal como se ve: en lugar de `conjuntos`, `tabla` (una de las de `GET /reportes`) con los mismos `filtros[clave]`, `orden` y `direccion` que `GET /reportes/{tabla}`, sin paginar. `fecha_inicio` y `fecha_fin` solo son obligatorias si la tabla usa período. Los filtros aplicados quedan en el resumen del Excel, en el encabezado del CSV y del PDF, y el archivo se llama `{tabla}_{inicio}_{fin}[_filtrado].{formato}`. `422` si se envían `tabla` y `conjuntos` juntos, o `filtros`/`orden` sin `tabla`. La auditoría guarda solo las claves de los filtros usados.
+
 ## Reportes
 
 `GET /reportes` (administrador): tablas que se pueden consultar. Cada una trae `clave`, `nombre`, `conjunto` (el de `/exportaciones` que la contiene; `paradas` está en `rutas`), `usa_periodo`, `columnas`, `ordenables` (etiquetas de columna) y `filtros` `[{clave, etiqueta, tipo: seleccion|booleano|texto, opciones: [{valor, etiqueta}]}]`.

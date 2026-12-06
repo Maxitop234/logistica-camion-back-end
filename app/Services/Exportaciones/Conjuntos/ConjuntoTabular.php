@@ -142,6 +142,41 @@ abstract class ConjuntoTabular
 
     public function tabla(CarbonImmutable $inicio, CarbonImmutable $fin): Tabla
     {
-        return new Tabla($this->nombre(), $this->columnas(), $this->filas($this->consulta($inicio, $fin)->getModels()));
+        return $this->tablaFiltrada($inicio, $fin);
+    }
+
+    /**
+     * La tabla completa con los filtros y el orden de la vista del panel.
+     *
+     * @param  array<string, mixed>  $valores  Clave del filtro => valor validado.
+     */
+    public function tablaFiltrada(CarbonImmutable $inicio, CarbonImmutable $fin, array $valores = [], ?string $orden = null, string $direccion = 'asc'): Tabla
+    {
+        return new Tabla(
+            $this->nombre(),
+            $this->columnas(),
+            $this->filas($this->consultaFiltrada($inicio, $fin, $valores, $orden, $direccion)->getModels()),
+        );
+    }
+
+    /**
+     * Filtros aplicados en palabras, para el encabezado del archivo: las
+     * selecciones con su etiqueta y los booleanos como Sí o No.
+     *
+     * @param  array<string, mixed>  $valores  Clave del filtro => valor validado.
+     * @return list<array{0: string, 1: string}>
+     */
+    public function describirFiltros(array $valores): array
+    {
+        $descripcion = [];
+        foreach ($this->filtros() as $filtro) {
+            $valor = $valores[$filtro->clave] ?? null;
+            if ($valor === null || $valor === '') {
+                continue;
+            }
+            $descripcion[] = [$filtro->etiqueta, $filtro->describir($filtro->normalizar($valor))];
+        }
+
+        return $descripcion;
     }
 }

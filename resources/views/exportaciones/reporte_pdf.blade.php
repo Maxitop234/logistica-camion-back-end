@@ -16,6 +16,9 @@
 <body>
     <h1>EcoRuta Temuco · Exportación de datos</h1>
     <div class="sub">Período: <strong>{{ $periodo[0] }}</strong> al <strong>{{ $periodo[1] }}</strong> · Generado: {{ $generadoEn }}</div>
+    @if (($filtros ?? []) !== [])
+        <div class="sub">Filtros: @foreach ($filtros as [$etiqueta, $valor]){{ $etiqueta }}: <strong>{{ $valor }}</strong>@if (! $loop->last) · @endif @endforeach</div>
+    @endif
 
     @if ($dashboard !== null)
         <h2>Indicadores</h2>

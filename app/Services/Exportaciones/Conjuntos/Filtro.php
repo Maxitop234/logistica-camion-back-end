@@ -107,6 +107,26 @@ final readonly class Filtro
     }
 
     /**
+     * Valor normalizado en palabras: la etiqueta de la opción elegida.
+     */
+    public function describir(string|bool $valor): string
+    {
+        if (is_bool($valor)) {
+            return $valor ? 'Sí' : 'No';
+        }
+        if ($this->tipo !== self::SELECCION) {
+            return $valor;
+        }
+        foreach ($this->opciones() as $opcion) {
+            if ((string) $opcion['valor'] === $valor) {
+                return $opcion['etiqueta'];
+            }
+        }
+
+        return $valor;
+    }
+
+    /**
      * Patrón ILIKE que busca el texto tal cual (sin comodines del usuario).
      */
     public static function patron(string $texto): string
