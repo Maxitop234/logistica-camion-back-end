@@ -1,0 +1,154 @@
+<?php
+
+use App\Models\Camion;
+use App\Models\CargaCombustible;
+use App\Models\Chofer;
+use App\Models\DesvioRuta;
+use App\Models\Dispositivo;
+use App\Models\LecturaPunto;
+use App\Models\Punto;
+use App\Models\Ruta;
+use App\Models\RutaPunto;
+use App\Models\Sector;
+use App\Services\Exportaciones\CatalogoDeConjuntos;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/**
+ * Datos de noviembre con dos rutas dentro del período y una fuera, para que
+ * cada conjunto tenga filas que incluir y filas que dejar fuera.
+ */
+function datosDeReporte(): void
+{
+    $sector = Sector::factory()->create(['nombre' => 'Sector Centro']);
+    $p1 = Punto::factory()->create(['nombre' => 'Punto Plaza', 'sector_id' => $sector->id, 'direccion' => 'Bulnes 100']);
+    $p2 = Punto::factory()->create(['nombre' => 'Punto Feria', 'sector_id' => $sector->id, 'direccion' => 'Lautaro 200', 'estado_llenado' => null, 'porcentaje_llenado' => null]);
+    Dispositivo::factory()->create(['punto_id' => $p1->id, 'codigo_hardware' => 'ECO-AAAA0001']);
+
+    $ana = Chofer::factory()->create(['nombre_cifrado' => 'Ana Rojas']);
+    $beto = Chofer::factory()->create(['nombre_cifrado' => 'Beto Díaz', 'licencia_clase' => null]);
+    $c1 = Camion::factory()->create(['patente' => 'BB2222', 'chofer_actual_id' => $ana->id]);
+    $c2 = Camion::factory()->create(['patente' => 'AA1111']);
+
+    $ruta = fn (Chofer $chofer, Camion $camion, string $fecha, string $estado, array $extra = []): Ruta => Ruta::create([
+        'camion_id' => $camion->id, 'chofer_id' => $chofer->id, 'fecha_programada' => $fecha, 'estado' => $estado,
+        'total_puntos_evaluados' => 2, 'puntos_incluidos_count' => 2, 'puntos_excluidos_count' => 0,
+        'distancia_estimada_km' => 12.5, 'distancia_real_km' => 13.25, 'duracion_estimada_min' => 45,
+        ...$extra,
+    ]);
+
+    $r1 = $ruta($ana, $c1, '2026-11-10', Ruta::ESTADO_COMPLETADA, [
+        'hora_inicio_real' => Carbon::parse('2026-11-10T12:00:00Z'), 'hora_termino_real' => Carbon::parse('2026-11-10T14:30:00Z'),
+    ]);
+    $r2 = $ruta($beto, $c2, '2026-11-05', Ruta::ESTADO_CANCELADA, ['motivo_cancelacion' => 'Lluvia']);
+    $fuera = $ruta($ana, $c1, '2026-10-20', Ruta::ESTADO_COMPLETADA);
+
+    // Paradas creadas en desorden para comprobar el orden de salida.
+    RutaPunto::create([
+        'ruta_id' => $r1->id, 'punto_id' => $p2->id, 'orden_parada' => 2, 'estado_llenado_inicial' => Punto::ESTADO_ALTO,
+        'estado_parada' => RutaPunto::ESTADO_OMITIDO, 'observaciones' => 'Portón cerrado',
+    ]);
+    RutaPunto::create([
+        'ruta_id' => $r1->id, 'punto_id' => $p1->id, 'orden_parada' => 1, 'estado_llenado_inicial' => Punto::ESTADO_LLENO,
+        'estado_parada' => RutaPunto::ESTADO_RECOLECTADO, 'porcentaje_llenado_al_vaciar' => 93,
+        'hora_real_recoleccion' => Carbon::parse('2026-11-10T13:00:00Z'),
+    ]);
+    RutaPunto::create([
+        'ruta_id' => $r2->id, 'punto_id' => $p1->id, 'orden_parada' => 1, 'estado_llenado_inicial' => Punto::ESTADO_ALTO,
+        'estado_parada' => RutaPunto::ESTADO_PENDIENTE,
+    ]);
+    RutaPunto::create([
+        'ruta_id' => $fuera->id, 'punto_id' => $p1->id, 'orden_parada' => 1, 'estado_llenado_inicial' => Punto::ESTADO_ALTO,
+        'estado_parada' => RutaPunto::ESTADO_RECOLECTADO, 'porcentaje_llenado_al_vaciar' => 75,
+        'hora_real_recoleccion' => Carbon::parse('2026-10-20T13:00:00Z'),
+    ]);
+
+    foreach ([['2026-11-09T10:00:00Z', 40], ['2026-11-10T10:00:00Z', 92], ['2026-10-01T10:00:00Z', 10]] as [$medido, $nivel]) {
+        LecturaPunto::create([
+            'punto_id' => $p1->id, 'origen' => Punto::ORIGEN_SENSOR_IOT, 'distancia_cm' => 30.5,
+            'porcentaje_llenado' => $nivel, 'estado_llenado' => $nivel >= 90 ? Punto::ESTADO_LLENO : Punto::ESTADO_BAJO,
+            'bateria_voltaje' => 3.7, 'rssi_dbm' => -67, 'medido_en' => Carbon::parse($medido),
+        ]);
+    }
+
+    foreach ([['2026-11-10T15:00:00Z', $ana, $c1], ['2026-11-03T15:00:00Z', $beto, $c2], ['2026-10-03T15:00:00Z', $ana, $c1]] as [$cuando, $chofer, $camion]) {
+        CargaCombustible::create([
+            'sync_uuid' => (string) Str::uuid(), 'chofer_id' => $chofer->id, 'camion_id' => $camion->id, 'ruta_id' => $r1->id,
+            'tipo' => 'diesel', 'precio_litro' => 1250, 'monto' => 50000, 'litros' => 40, 'cargada_en' => $cuando,
+        ]);
+    }
+
+    foreach ([['2026-11-10T13:10:00Z', $r1, $ana, $c1], ['2026-10-20T13:10:00Z', $fuera, $ana, $c1]] as [$inicio, $r, $chofer, $camion]) {
+        DesvioRuta::create([
+            'ruta_id' => $r->id, 'chofer_id' => $chofer->id, 'camion_id' => $camion->id,
+            'inicio_en' => $inicio, 'fin_en' => Carbon::parse($inicio)->addMinutes(5),
+            'distancia_m' => 420, 'max_separacion_m' => 180, 'geometria_real' => 'LINESTRING(-72.6 -38.74,-72.59 -38.73)',
+            'clave_tramo' => 'a|b', 'centro_latitud' => -38.735, 'centro_longitud' => -72.595,
+            'motivo_codigo' => DesvioRuta::MOTIVO_CALLE_SENTIDO, 'motivo_texto' => 'Calle en otro sentido',
+        ]);
+    }
+}
+
+/**
+ * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+ */
+function periodoDeNoviembre(): array
+{
+    return [
+        CarbonImmutable::parse('2026-11-01 00:00:00', 'America/Santiago'),
+        CarbonImmutable::parse('2026-11-30 00:00:00', 'America/Santiago')->endOfDay(),
+    ];
+}
+
+it('arma cada tabla igual leyendo la consulta completa o página por página', function () {
+    datosDeReporte();
+    [$inicio, $fin] = periodoDeNoviembre();
+    $catalogo = app(CatalogoDeConjuntos::class);
+
+    foreach (array_keys(CatalogoDeConjuntos::TABULARES) as $conjunto) {
+        foreach ($catalogo->tabulares($conjunto) as $tabular) {
+            $completa = $tabular->tabla($inicio, $fin);
+            $paginada = [];
+            $pagina = 1;
+            do {
+                $resultado = $tabular->consulta($inicio, $fin)->paginate(1, page: $pagina++);
+                array_push($paginada, ...$tabular->filas($resultado->getCollection()));
+            } while ($resultado->hasMorePages());
+
+            expect($completa->filas)->not->toBeEmpty()
+                ->and($paginada)->toEqual($completa->filas)
+                ->and($resultado->total())->toBe(count($completa->filas));
+            foreach ($completa->filas as $fila) {
+                expect($fila)->toHaveCount(count($completa->columnas));
+            }
+        }
+    }
+});
+
+it('deja fuera lo que no es del período y respeta el orden de cada ruta', function () {
+    datosDeReporte();
+    [$inicio, $fin] = periodoDeNoviembre();
+    $catalogo = app(CatalogoDeConjuntos::class);
+    $tabla = fn (string $conjunto, int $indice = 0) => $catalogo->tablas($conjunto, $inicio, $fin)[$indice];
+
+    [$rutas, $paradas] = $catalogo->tablas('rutas', $inicio, $fin);
+    expect(array_column($rutas->filas, 2))->toBe([Ruta::ESTADO_CANCELADA, Ruta::ESTADO_COMPLETADA])
+        ->and(array_map(fn (array $f): array => [$f[5], $f[6]], $rutas->filas))->toBe([[1, 0], [2, 1]])
+        ->and(array_map(fn (array $f): array => [$f[2], $f[3]], $paradas->filas))->toBe([[1, 'Punto Plaza'], [1, 'Punto Plaza'], [2, 'Punto Feria']])
+        ->and($tabla('recolecciones')->filas)->toHaveCount(1)
+        ->and(array_column($tabla('lecturas')->filas, 5))->toBe([40, 92])
+        ->and(array_column($tabla('combustible')->filas, 1))->toBe(['AA1111', 'BB2222'])
+        ->and(array_map(fn (array $f): array => [$f[3], $f[4]], $tabla('desvios')->filas))->toBe([['Ana Rojas', 'BB2222']])
+        ->and(array_column($tabla('camiones')->filas, 1))->toBe(['AA1111', 'BB2222'])
+        ->and(array_column($tabla('choferes')->filas, 3))->toBe(['A4', 'Pendiente']);
+});
+
+it('solo los listados son consultas y los agregados siguen calculándose', function () {
+    $catalogo = app(CatalogoDeConjuntos::class);
+
+    expect(array_diff(array_keys(CatalogoDeConjuntos::TABULARES), array_keys(CatalogoDeConjuntos::CONJUNTOS)))->toBe([])
+        ->and($catalogo->tabulares('contenedores'))->toBe([])
+        ->and($catalogo->tabulares('kpis'))->toBe([])
+        ->and($catalogo->tabulares('rutas'))->toHaveCount(2);
+});

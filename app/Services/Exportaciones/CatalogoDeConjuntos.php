@@ -2,7 +2,6 @@
 
 namespace App\Services\Exportaciones;
 
-use App\Enums\PeriodoDeArriendo;
 use App\Models\Camion;
 use App\Models\CargaCombustible;
 use App\Models\Chofer;
@@ -11,6 +10,16 @@ use App\Models\LecturaPunto;
 use App\Models\Punto;
 use App\Models\Ruta;
 use App\Models\RutaPunto;
+use App\Services\Exportaciones\Conjuntos\Camiones;
+use App\Services\Exportaciones\Conjuntos\Choferes;
+use App\Services\Exportaciones\Conjuntos\Combustible;
+use App\Services\Exportaciones\Conjuntos\ConjuntoTabular;
+use App\Services\Exportaciones\Conjuntos\Desvios;
+use App\Services\Exportaciones\Conjuntos\Lecturas;
+use App\Services\Exportaciones\Conjuntos\Paradas;
+use App\Services\Exportaciones\Conjuntos\Puntos;
+use App\Services\Exportaciones\Conjuntos\Recolecciones;
+use App\Services\Exportaciones\Conjuntos\Rutas;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -38,90 +47,57 @@ class CatalogoDeConjuntos
     ];
 
     /**
+     * Conjuntos que son listados de registros, con una consulta paginable por
+     * tabla. Los demás (contenedores, rendimiento y KPI) se calculan agregando
+     * todo el período.
+     *
+     * @var array<string, list<class-string<ConjuntoTabular<*>>>>
+     */
+    public const TABULARES = [
+        'choferes' => [Choferes::class],
+        'camiones' => [Camiones::class],
+        'puntos' => [Puntos::class],
+        'rutas' => [Rutas::class, Paradas::class],
+        'recolecciones' => [Recolecciones::class],
+        'lecturas' => [Lecturas::class],
+        'combustible' => [Combustible::class],
+        'desvios' => [Desvios::class],
+    ];
+
+    /**
+     * Tablas del conjunto como consultas, o una lista vacía si el conjunto se
+     * calcula agregando.
+     *
+     * @return list<ConjuntoTabular<*>>
+     */
+    public function tabulares(string $conjunto): array
+    {
+        return array_map(
+            static fn (string $clase): ConjuntoTabular => app($clase),
+            self::TABULARES[$conjunto] ?? [],
+        );
+    }
+
+    /**
      * @param  CarbonImmutable  $inicio  Inicio del primer día (zona de la operación).
      * @param  CarbonImmutable  $fin  Fin del último día (zona de la operación).
      * @return list<Tabla>
      */
     public function tablas(string $conjunto, CarbonImmutable $inicio, CarbonImmutable $fin): array
     {
+        if (isset(self::TABULARES[$conjunto])) {
+            return array_map(
+                static fn (ConjuntoTabular $tabular): Tabla => $tabular->tabla($inicio, $fin),
+                $this->tabulares($conjunto),
+            );
+        }
+
         return match ($conjunto) {
-            'choferes' => [$this->choferes()],
-            'camiones' => [$this->camiones()],
-            'puntos' => [$this->puntos()],
-            'rutas' => $this->rutasYParadas($inicio, $fin),
-            'recolecciones' => [$this->recolecciones($inicio, $fin)],
-            'lecturas' => [$this->lecturas($inicio, $fin)],
-            'combustible' => [$this->combustible($inicio, $fin)],
-            'desvios' => [$this->desvios($inicio, $fin)],
             'contenedores' => [$this->contenedores($inicio, $fin)],
             'rendimiento_choferes' => [$this->rendimiento($inicio, $fin, porChofer: true)],
             'rendimiento_camiones' => [$this->rendimiento($inicio, $fin, porChofer: false)],
             default => [],
         };
-    }
-
-    private function choferes(): Tabla
-    {
-        $filas = Chofer::query()->with(['user', 'camionActual'])->orderBy('id')->get()
-            ->map(fn (Chofer $c): array => [
-                $c->id,
-                $c->nombre_cifrado,
-                $c->user->email,
-                $c->licencia_clase ?? 'Pendiente',
-                $c->licencia_estado,
-                (bool) $c->user->is_active,
-                (bool) $c->disponible,
-                $c->camionActual?->patente,
-                Fecha::hora($c->desactivado_en),
-                $c->motivo_desactivacion,
-                Fecha::hora($c->created_at),
-            ]);
-
-        return $this->tabla('Choferes', ['ID', 'Nombre', 'Correo', 'Clase de licencia', 'Estado de licencia', 'Cuenta activa', 'Disponible', 'Camión asignado', 'Desactivado el', 'Motivo de desactivación', 'Creado el'], $filas);
-    }
-
-    private function camiones(): Tabla
-    {
-        $filas = Camion::query()->with('choferActual')->orderBy('patente')->get()
-            ->map(fn (Camion $c): array => [
-                $c->id,
-                $c->patente,
-                $c->marca,
-                $c->modelo,
-                $c->anio,
-                (float) $c->capacidad_kg,
-                (bool) $c->arrendado,
-                $c->arriendo_monto,
-                $c->arriendo_monto === null ? null : PeriodoDeArriendo::from($c->arriendo_periodo)->etiqueta(),
-                $c->rendimiento_km_l !== null ? (float) $c->rendimiento_km_l : null,
-                $c->estado_operativo,
-                $c->choferActual?->nombre_cifrado,
-            ]);
-
-        return $this->tabla('Camiones', ['ID', 'Patente', 'Marca', 'Modelo', 'Año', 'Capacidad (kg)', 'Arrendado', 'Monto del arriendo (CLP)', 'Periodo del arriendo', 'Rendimiento (km/L)', 'Estado', 'Chofer asignado'], $filas);
-    }
-
-    private function puntos(): Tabla
-    {
-        $filas = Punto::query()->with(['sector', 'dispositivo'])->orderBy('id')->get()
-            ->map(fn (Punto $p): array => [
-                $p->id,
-                $p->nombre,
-                $p->sectorResuelto(),
-                $p->tipo_punto,
-                $p->direccion,
-                (float) $p->latitud,
-                (float) $p->longitud,
-                (bool) $p->activo,
-                $p->porcentaje_llenado,
-                $p->estado_llenado ?? 'Sin medición',
-                $p->origen_actualizacion,
-                Fecha::hora($p->ultima_actualizacion_estado),
-                $p->dispositivo?->codigo_hardware,
-                (bool) $p->requiere_revision,
-            ]);
-
-        return $this->tabla('Puntos', ['ID', 'Nombre', 'Sector', 'Tipo', 'Dirección', 'Latitud', 'Longitud', 'Activo', 'Nivel (%)', 'Estado de llenado', 'Origen del dato', 'Última actualización', 'Sensor', 'Por revisar'], $filas);
     }
 
     /**
@@ -134,145 +110,6 @@ class CatalogoDeConjuntos
             ->with(['camion', 'chofer', 'paradas.punto.sector'])
             ->orderBy('fecha_programada')->orderBy('id')
             ->get();
-    }
-
-    /**
-     * @return list<Tabla>
-     */
-    private function rutasYParadas(CarbonImmutable $inicio, CarbonImmutable $fin): array
-    {
-        $rutas = $this->rutasDelPeriodo($inicio, $fin);
-
-        $resumen = $rutas->map(fn (Ruta $r): array => [
-            $r->id,
-            Fecha::dia($r->fecha_programada),
-            $r->estado,
-            $r->chofer->nombre_cifrado,
-            $r->camion->patente,
-            $r->paradas->count(),
-            $r->paradas->where('estado_parada', RutaPunto::ESTADO_RECOLECTADO)->count(),
-            (float) $r->distancia_estimada_km,
-            (float) $r->distancia_real_km,
-            $r->duracion_estimada_min,
-            Fecha::hora($r->hora_inicio_real),
-            Fecha::hora($r->hora_termino_real),
-            $r->motivo_cancelacion,
-        ]);
-
-        $paradas = collect();
-        foreach ($rutas as $r) {
-            foreach ($r->paradas->sortBy('orden_parada') as $p) {
-                $paradas->push([
-                    $r->id,
-                    Fecha::dia($r->fecha_programada),
-                    $p->orden_parada,
-                    $p->punto?->nombre,
-                    $p->punto?->sectorResuelto(),
-                    $p->estado_parada,
-                    $p->estado_llenado_inicial,
-                    $p->porcentaje_llenado_al_vaciar,
-                    Fecha::hora($p->hora_estimada_llegada),
-                    Fecha::hora($p->hora_real_recoleccion),
-                    $p->observaciones,
-                ]);
-            }
-        }
-
-        return [
-            $this->tabla('Rutas', ['Ruta', 'Fecha', 'Estado', 'Chofer', 'Camión', 'Paradas', 'Recolectadas', 'Km estimados', 'Km reales', 'Minutos estimados', 'Inicio real', 'Término real', 'Motivo de cancelación'], $resumen),
-            $this->tabla('Paradas', ['Ruta', 'Fecha', 'Orden', 'Punto', 'Sector', 'Estado', 'Estado inicial', 'Nivel al vaciar (%)', 'Llegada estimada', 'Recolectado el', 'Observaciones'], $paradas),
-        ];
-    }
-
-    private function recolecciones(CarbonImmutable $inicio, CarbonImmutable $fin): Tabla
-    {
-        $filas = RutaPunto::query()
-            ->where('estado_parada', RutaPunto::ESTADO_RECOLECTADO)
-            ->whereBetween('hora_real_recoleccion', [$inicio->utc(), $fin->utc()])
-            ->with(['punto.sector', 'ruta.chofer', 'ruta.camion'])
-            ->orderBy('hora_real_recoleccion')
-            ->get()
-            ->map(fn (RutaPunto $p): array => [
-                Fecha::hora($p->hora_real_recoleccion),
-                $p->punto?->nombre,
-                $p->punto?->sectorResuelto(),
-                $p->porcentaje_llenado_al_vaciar,
-                $p->ruta_id,
-                $p->ruta?->chofer->nombre_cifrado,
-                $p->ruta?->camion->patente,
-                (bool) $p->sincronizado_offline,
-                $p->observaciones,
-            ]);
-
-        return $this->tabla('Recolecciones', ['Fecha y hora', 'Punto', 'Sector', 'Nivel al vaciar (%)', 'Ruta', 'Chofer', 'Camión', 'Enviada sin conexión', 'Observaciones'], $filas);
-    }
-
-    private function lecturas(CarbonImmutable $inicio, CarbonImmutable $fin): Tabla
-    {
-        $filas = LecturaPunto::query()
-            ->whereBetween('medido_en', [$inicio->utc(), $fin->utc()])
-            ->with('punto.sector')
-            ->orderBy('medido_en')->orderBy('id')
-            ->get()
-            ->map(fn (LecturaPunto $l): array => [
-                Fecha::hora($l->medido_en),
-                $l->punto?->nombre,
-                $l->punto?->sectorResuelto(),
-                $l->origen,
-                $l->distancia_cm !== null ? (float) $l->distancia_cm : null,
-                $l->porcentaje_llenado,
-                $l->estado_llenado,
-                $l->bateria_voltaje !== null ? (float) $l->bateria_voltaje : null,
-                $l->rssi_dbm,
-            ]);
-
-        return $this->tabla('Lecturas', ['Fecha y hora', 'Punto', 'Sector', 'Origen', 'Distancia (cm)', 'Nivel (%)', 'Estado', 'Batería (V)', 'Señal (dBm)'], $filas);
-    }
-
-    private function combustible(CarbonImmutable $inicio, CarbonImmutable $fin): Tabla
-    {
-        $filas = CargaCombustible::query()
-            ->whereBetween('cargada_en', [$inicio->utc(), $fin->utc()])
-            ->with(['chofer', 'camion'])
-            ->orderBy('cargada_en')
-            ->get()
-            ->map(fn (CargaCombustible $c): array => [
-                Fecha::hora($c->cargada_en),
-                $c->camion->patente,
-                $c->chofer->nombre_cifrado,
-                CargaCombustible::TIPOS[$c->tipo] ?? $c->tipo,
-                $c->precio_litro,
-                $c->litros,
-                $c->monto,
-                $c->ruta_id,
-            ]);
-
-        return $this->tabla('Combustible', ['Fecha y hora', 'Camión', 'Chofer', 'Tipo', 'Precio por litro (CLP)', 'Litros', 'Monto (CLP)', 'Ruta'], $filas);
-    }
-
-    private function desvios(CarbonImmutable $inicio, CarbonImmutable $fin): Tabla
-    {
-        $filas = DesvioRuta::query()
-            ->whereBetween('inicio_en', [$inicio->utc(), $fin->utc()])
-            ->orderBy('inicio_en')
-            ->get();
-        $choferes = Chofer::query()->whereIn('id', $filas->pluck('chofer_id'))->get()->keyBy('id');
-        $camiones = Camion::query()->whereIn('id', $filas->pluck('camion_id'))->get()->keyBy('id');
-
-        return $this->tabla('Desvíos', ['Inicio', 'Fin', 'Ruta', 'Chofer', 'Camión', 'Distancia (m)', 'Separación máxima (m)', 'Motivo', 'Detalle', 'Latitud', 'Longitud', 'Revisado el'], $filas->map(fn (DesvioRuta $d): array => [
-            Fecha::hora($d->inicio_en),
-            Fecha::hora($d->fin_en),
-            $d->ruta_id,
-            $choferes->get($d->chofer_id)?->nombre_cifrado,
-            $camiones->get($d->camion_id)?->patente,
-            $d->distancia_m,
-            $d->max_separacion_m,
-            $d->motivo_codigo,
-            $d->motivo_texto,
-            (float) $d->centro_latitud,
-            (float) $d->centro_longitud,
-            Fecha::hora($d->revisado_en),
-        ]));
     }
 
     private function contenedores(CarbonImmutable $inicio, CarbonImmutable $fin): Tabla
