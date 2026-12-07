@@ -15,6 +15,7 @@ use App\Models\RutaPunto;
 use App\Services\Desvios\DetectorDeDesvios;
 use App\Services\GpsTelemetryService;
 use App\Services\Iot\SimuladorDeSensores;
+use App\Services\LimpiezaDeTelemetria;
 use App\Services\OsmRouteOptimizerService;
 use App\Services\Rutas\ActivadorDeRutaPendiente;
 use App\Services\Rutas\AplicadorDeOrden;
@@ -430,7 +431,7 @@ class RutaController extends Controller
     /**
      * Finaliza una ruta en curso y devuelve el camión a estado disponible.
      */
-    public function finalizar(Request $request, Ruta $ruta, GpsTelemetryService $gpsService, DetectorDeDesvios $detector): RutaResource|JsonResponse
+    public function finalizar(Request $request, Ruta $ruta, GpsTelemetryService $gpsService, DetectorDeDesvios $detector, LimpiezaDeTelemetria $limpieza): RutaResource|JsonResponse
     {
         $chofer = $request->user()?->chofer()->first();
         if (! $chofer instanceof Chofer || $ruta->chofer_id !== $chofer->id) {
@@ -465,6 +466,8 @@ class RutaController extends Controller
         } catch (Throwable $e) {
             report($e);
         }
+
+        $limpieza->limpiezaLiviana();
 
         return new RutaResource($ruta->fresh()->load(self::RELACIONES));
     }

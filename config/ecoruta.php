@@ -54,6 +54,21 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Retención de la traza GPS
+    |--------------------------------------------------------------------------
+    |
+    | Días que se conserva `telemetria_gps`; lo más antiguo se borra con
+    | `ecoruta:limpiar-gps` y, sin tareas programadas, una vez al día al
+    | finalizar una ruta. 0 desactiva la limpieza.
+    |
+    */
+
+    'gps' => [
+        'retencion_dias' => (int) env('GPS_RETENCION_DIAS', 90),
+    ],
+
     'desvios' => [
         'umbral_m' => (float) env('DESVIO_UMBRAL_M', 40),
         'longitud_minima_m' => (float) env('DESVIO_LONGITUD_MINIMA_M', 100),

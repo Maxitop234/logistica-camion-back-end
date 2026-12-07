@@ -6,7 +6,10 @@ use App\Models\Chofer;
 use App\Models\Punto;
 use App\Models\Ruta;
 use App\Models\RutaPunto;
+use App\Models\TelemetriaGps;
 use App\Models\User;
+use App\Services\LimpiezaDeTelemetria;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 function crearEscenarioGps(string $estadoRuta = Ruta::ESTADO_EN_CURSO): array
@@ -383,4 +386,69 @@ it('expone flota en vivo y traza de ruta solo al administrador con estado de se�
         ->assertJsonPath('data.ruta_id', $ruta->id)
         ->assertJsonPath('data.encoded_polyline', '_p~iF~ps|U_ulLnnqC')
         ->assertJsonCount(2, 'data.puntos');
+});
+
+/**
+ * @param  array{ruta: Ruta}  $escenario
+ */
+function pingGpsEn(array $escenario, DateTimeInterface $cuando): TelemetriaGps
+{
+    $ruta = $escenario['ruta'];
+
+    return TelemetriaGps::create([
+        'ruta_id' => $ruta->id,
+        'camion_id' => $ruta->camion_id,
+        'chofer_id' => $ruta->chofer_id,
+        'ping_uuid' => (string) Str::uuid(),
+        'latitud' => -38.74,
+        'longitud' => -72.59,
+        'velocidad_kmh' => 20,
+        'es_simulado' => false,
+        'capturado_en' => $cuando,
+    ]);
+}
+
+it('ecoruta:limpiar-gps borra solo lo anterior a la retención', function (): void {
+    config(['ecoruta.gps.retencion_dias' => 90]);
+    $escenario = crearEscenarioGps();
+    $viejo = pingGpsEn($escenario, now()->subDays(120));
+    $dentro = pingGpsEn($escenario, now()->subDays(89));
+
+    $this->artisan('ecoruta:limpiar-gps')->expectsOutputToContain('1 posiciones GPS eliminadas.')->assertSuccessful();
+
+    expect(TelemetriaGps::find($viejo->id))->toBeNull()
+        ->and(TelemetriaGps::find($dentro->id))->not->toBeNull();
+});
+
+it('--dias reemplaza la retención y 0 desactiva la limpieza', function (): void {
+    config(['ecoruta.gps.retencion_dias' => 0]);
+    pingGpsEn(crearEscenarioGps(), now()->subDays(10));
+
+    $this->artisan('ecoruta:limpiar-gps')->assertSuccessful();
+    expect(TelemetriaGps::count())->toBe(1);
+
+    $this->artisan('ecoruta:limpiar-gps', ['--dias' => 5])->assertSuccessful();
+    expect(TelemetriaGps::count())->toBe(0);
+});
+
+it('finalizar una ruta limpia lo antiguo una vez al día y nunca en modo demo', function (): void {
+    config(['ecoruta.gps.retencion_dias' => 30, 'app.demo_mode' => false]);
+    Cache::forget('limpieza_telemetria_gps');
+    $escenario = crearEscenarioGps();
+    $viejo = pingGpsEn($escenario, now()->subDays(40));
+
+    $this->actingAs($escenario['choferUser'], 'sanctum')
+        ->postJson("/api/v1/rutas/{$escenario['ruta']->id}/finalizar")
+        ->assertOk();
+
+    expect(TelemetriaGps::find($viejo->id))->toBeNull();
+
+    // Segunda ejecución el mismo día: la marca diaria evita repetir la limpieza.
+    $otro = pingGpsEn($escenario, now()->subDays(40));
+    expect(app(LimpiezaDeTelemetria::class)->limpiezaLiviana())->toBe(0)
+        ->and(TelemetriaGps::find($otro->id))->not->toBeNull();
+
+    Cache::forget('limpieza_telemetria_gps');
+    config(['app.demo_mode' => true]);
+    expect(app(LimpiezaDeTelemetria::class)->limpiezaLiviana())->toBe(0);
 });
