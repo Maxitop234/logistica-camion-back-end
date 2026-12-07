@@ -14,10 +14,12 @@
 
    | Origen del estado | Vigente hasta |
    |---|---|
-   | `sensor` (lectura IoT) | `ESTADO_SENSOR_VIGENCIA_HORAS` después de la lectura (24 h por defecto) |
+   | `sensor_iot` (lectura IoT) | `ESTADO_SENSOR_VIGENCIA_HORAS` después de la lectura (24 h por defecto) |
    | `manual` (administrador) | El siguiente día de recolección de su sector, inclusive |
-   | `observacion` (nivel que ve el chofer al llegar) | El siguiente día de recolección de su sector, inclusive |
+   | `chofer` (nivel que ve el chofer al llegar) | El siguiente día de recolección de su sector, inclusive |
    | `recoleccion` (vaciado) | La víspera del siguiente día de recolección: ese día vuelve a ser desconocido, porque se acumuló material sin medir |
+
+   Son los valores de `App\Enums\OrigenEstado` (`puntos.origen_actualizacion`).
 
    Se guarda como `puntos.estado_vigente_hasta`, que se recalcula en cada cambio de estado.
 2. **Inclusión al generar la ruta** de los sectores programados ese día:
@@ -37,4 +39,4 @@
 ## Consecuencias
 - La demo es honesta: la ruta excluye puntos **solo cuando hay datos** (sensor, ajuste manual u observación vigente) y lo muestra en pantalla.
 - En el piloto, KPI-06 (visitas evitadas) será bajo porque casi todo se visita por calendario. KPI-04 (visitas efectivas) cuantifica el problema que resolverían más sensores. Esto se explica así en la demo.
-- `puntos` agrega `estado_vigente_hasta` y el origen `observacion`. El generador necesita el calendario del sector (`sectores.dias_recoleccion`).
+- `puntos` agrega `estado_vigente_hasta` y el origen `chofer`. El generador necesita el calendario del sector (`sectores.dias_recoleccion`).

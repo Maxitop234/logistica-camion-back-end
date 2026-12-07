@@ -1,34 +1,38 @@
 # ADR-0009: KPI definidos como resultado contra una meta
 
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 - **Fecha:** 2026-11-18
-- **Reemplaza a:** la definición inicial de KPI-01 a KPI-06 (promedios y conteos)
+- **Reemplaza a:** la definición inicial de KPI-01 a KPI-06 (promedios y conteos) y, en su versión vigente, a la tabla de seis KPI de 2026-11-18
 - **Relacionado con:** BE-13, BE-14, FE-10
 
 ## Contexto
 Los seis indicadores iniciales eran **métricas**, no KPI: "tiempo de ruta" o "tiempo promedio de ruta" describen un valor, pero no dicen si es bueno o malo. Un KPI compara un resultado con un estándar o meta. Varios objetivos estaban además "a definir con la empresa".
 
 ## Decisión
-Cada KPI será una **proporción de casos que cumplen un estándar, comparada con una meta**, con numerador, denominador, valor, meta y estado (cumple / no cumple). Las seis métricas originales se mantienen como **métricas base** para calcular los KPI y como detalle del tablero.
+Cada KPI compara un **resultado con una meta** y entrega valor, meta, semáforo (cumple / no cumple) y su fórmula. Los seis KPI iniciales (proporciones de tiempos y paradas) se reemplazaron durante la implementación por **doce KPI** en cinco categorías, calculados por `App\Services\KpiCalculatorService` y servidos por `GET /kpis/dashboard`:
 
-| ID | KPI | Fórmula | Meta inicial | Revisión |
-|---|---|---|---|---|
-| KPI-01 | Rutas completadas dentro del tiempo planificado | rutas con duración real ≤ duración estimada × 1,15 / rutas completadas × 100 | ≥ 80 % | Semanal |
-| KPI-02 | Tramos sin demora anómala | tramos entre paradas consecutivas con tiempo real ≤ tiempo estimado del tramo + 10 min / tramos medidos × 100 | ≥ 90 % | Semanal |
-| KPI-03 | Cumplimiento de paradas planificadas | paradas recolectadas / paradas planificadas en rutas completadas × 100 | ≥ 95 % | Semanal y mensual |
-| KPI-04 | Visitas efectivas | paradas recolectadas cuyo nivel observado por el chofer era medio, alto o lleno / paradas recolectadas con nivel informado × 100 | ≥ 85 % | Mensual |
-| KPI-05 | Puntualidad en las paradas | paradas con \|hora real − hora estimada\| ≤ 15 min / paradas recolectadas × 100 | ≥ 85 % | Semanal |
-| KPI-06 | Visitas evitadas frente a la ruta fija | puntos excluidos por estado "no listo" / puntos que la ruta fija habría visitado (puntos evaluados) × 100 | ≥ 30 % | Semanal y mensual |
+| ID | Categoría | KPI | Meta inicial |
+|---|---|---|---|
+| KPI-01 | Costos | Costo operativo por punto vaciado | ≤ $12.000 / punto |
+| KPI-02 | Costos | Ahorro frente a la ruta fija | ≥ 25 % de visitas evitadas |
+| KPI-03 | Costos | Uso de la flota arrendada | ≥ 75 % de horas arrendadas |
+| KPI-04 | Nivel de servicio | Efectividad de las visitas | ≥ 85 % visitas útiles |
+| KPI-05 | Nivel de servicio | Riesgo de desborde | ≥ 90 % vaciados en ≤ 12 h |
+| KPI-06 | Nivel de servicio | Dimensionamiento de contenedores | ≥ 80 % bien dimensionados |
+| KPI-07 | Operación | Cumplimiento de la planificación | ≥ 85 % de confiabilidad |
+| KPI-08 | Operación | Confiabilidad de datos de sensores | ≥ 90 % puntos con dato confiable |
+| KPI-09 | Operación | Flota necesaria para mañana (proyección) | Acierto de proyección > 85 % |
+| KPI-10 | Choferes | Índice de desempeño del chofer | ≥ 80 pts promedio |
+| KPI-11 | Choferes | Costo extra atribuible a la conducción | ≤ $15.000 en el período |
+| KPI-12 | Costos | Rendimiento real de combustible (km/L) | Rendimiento de referencia |
 
-**Línea base de KPI-06:** el número de visitas semanales de la ruta fija actual (puntos de cada sector × días de recolección del sector). Los "puntos evaluados" de cada ruta son los puntos de los sectores programados ese día. En el piloto casi todos los puntos se incluyen por calendario (ADR-0013), así que KPI-04 es el que muestra cuántas de esas visitas eran innecesarias.
+Las fórmulas exactas viajan en cada KPI (`formula`) y están en el servicio. Los parámetros editables por el administrador (precio del combustible, horas de jornada, umbral de visita útil, límite de velocidad, rendimiento y arriendo de referencia) se guardan en `parametros_operativos` (`GET/PUT /kpis/parametros`). El costo usa las cargas de combustible y los arriendos por período registrados (`cargas_combustible`, `camion_arriendos`); sin esos datos, el KPI lo informa en lugar de inventarlos.
 
-**Métricas base** (no son KPI): tiempo promedio de ruta, tiempo promedio entre puntos, puntos vaciados, desviación promedio estimado vs real, y ranking de choferes y camiones por puntos atendidos.
-
-**Ejemplo:** "En noviembre se completaron 20 rutas (métrica). 17 terminaron dentro del tiempo planificado con un 15 % de tolerancia: KPI-01 = 85 %, sobre la meta de 80 % → cumple."
+**Línea base de KPI-02:** las visitas que habría hecho la ruta fija (puntos de los sectores programados). En el piloto casi todos los puntos entran por calendario (ADR-0013), así que KPI-04 muestra cuántas de esas visitas eran innecesarias.
 
 Reglas:
 - Si el denominador es 0, el KPI se informa como "sin datos" (`null`), nunca como 0 % ni como 100 %.
-- Las metas y tolerancias son **propuestas iniciales**: se validan con Somos Terranova y se ajustan tras una línea base de dos semanas. Se guardan en `metas_kpi`, editables por el administrador.
+- Las metas son **propuestas iniciales** que se validan con Somos Terranova y se ajustan tras una línea base; hoy están en el código del servicio y los parámetros que las alimentan se editan en `parametros_operativos`.
 - Los KPI se pueden filtrar por chofer o camión, pero se usan para gestionar la operación, no para sancionar (art. 5° del Código del Trabajo).
 
 ## Alternativas consideradas
@@ -36,6 +40,5 @@ Reglas:
 - **KPI de combustible o costo por km:** no hay datos (camiones arrendados, sin OBD2).
 
 ## Consecuencias
-- La app del chofer debe pedir el **nivel observado** al registrar la recolección (para KPI-04).
-- Cambia el contrato de `/kpis/dashboard` y el tablero del front (FE-10).
-- La documentación de KPI y sus diagramas deben actualizarse (DOC-02).
+- La app del chofer pide el **nivel observado** al registrar la recolección (para KPI-04).
+- El tablero del front (FE-10) muestra los doce KPI con su meta y semáforo.

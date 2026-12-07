@@ -32,10 +32,11 @@ EcoRuta reemplaza ese proceso por uno basado en datos reales:
 | Sectores (los 12 reales) y puntos de reciclaje: API, zona de operación y vigencia del estado (ADR-0013) | ✅ Implementado (BE-03) |
 | Importación de los sectores y puntos reales desde CSV (`sectores:importar`, `puntos:importar`) | 🔄 En progreso (BE-04: comandos listos, falta confirmar datos con la empresa) |
 | Sensores IoT: vinculación, calibración y lecturas (`/iot/lecturas`, tabla `dispositivos`) | ✅ Implementado (BE-05, BE-06) |
-| GPS en vivo, administración de GPS, consumo de comunicaciones | ⏳ Pendiente (BE-07 a BE-09) |
+| GPS en vivo (`/gps/ping`, `/gps/flota`), traza por ruta y retención (`ecoruta:limpiar-gps`) | ✅ Implementado (BE-07). La administración de GPS por teléfono y el consumo de comunicaciones (BE-08, BE-09) no se implementaron |
 | Motor de rutas (individual y para varios choferes) y ciclo de vida de la ruta | ✅ Implementado (BE-10, BE-11) |
-| Validación de licencias de conducir | ⏳ Pendiente (BE-12) |
-| KPI con metas, alertas, exportaciones e importaciones | ✅ Implementado (BE-13, BE-14) |
+| Validación de licencias de conducir: PDF de la hoja de vida cifrado en la base, verificación, rechazo y bloqueo ([ADR-0010](docs/ADR/0010-validacion-documental-de-licencias.md)) | ✅ Implementado (BE-12, sin fecha de vencimiento ni regla clase ↔ camión) |
+| Doce KPI con metas, alertas, exportaciones (PDF, XLSX, CSV) e importaciones | ✅ Implementado (BE-13, BE-14) |
+| Auditoría inmutable (trigger de PostgreSQL sobre `audit_logs`) | ✅ Implementado |
 | Firmware del nodo sensor (`iot-esp32/`) | 🔄 Compila; sin probar con hardware (IOT-01) |
 
 El detalle y el orden de trabajo están en [`tasks/README.md`](tasks/README.md), el índice general de tareas de ambos repositorios.
@@ -51,11 +52,10 @@ flowchart LR
     subgraph Oficina
         ADM["Panel de administración<br/>Flutter web (responsivo)"]
     end
-    subgraph Nube["Nube (AWS: EC2 + RDS)"]
+    subgraph Nube["Ambiente actual: Render + Netlify + AWS RDS"]
         API["API REST Laravel 13<br/>/api/v1 · Sanctum · roles"]
-        Q["Worker de colas<br/>y scheduler"]
         DB[("PostgreSQL + PostGIS")]
-        OSRM["Motor de ruteo OSRM<br/>(datos OpenStreetMap)"]
+        OSRM["Motor de ruteo OSRM<br/>(servidor público)"]
     end
     OSM["Teselas OpenStreetMap"]
 
@@ -63,16 +63,15 @@ flowchart LR
     ADM -- "HTTPS JSON (Bearer)" --> API
     IOT -- "HTTPS JSON (X-IoT-Token)" --> API
     API --> DB
-    Q --> DB
     API -- "HTTP interno" --> OSRM
     ADM -. "teselas del mapa" .-> OSM
     CH -. "teselas del mapa" .-> OSM
 ```
 
 - **Clientes:** una sola base de código Flutter. El rol `administrador` usa el panel (web o móvil) y el rol `chofer` la app móvil.
-- **API:** Laravel 13 sobre PHP 8.5 (Laravel Sail en desarrollo y Docker + Nginx en AWS EC2). Es el único punto de entrada; ningún cliente se conecta a la base de datos.
+- **API:** Laravel 13 sobre PHP 8.5. Desarrollo con Laravel Sail; en el ambiente actual, un contenedor Docker en **Render** (`php artisan serve`, sin scheduler ni worker) con el panel web en **Netlify** y la base en **Amazon RDS** (PostgreSQL + PostGIS, con SSL y acceso solo desde Render). Existe además un script para desplegar todo en una EC2 de AWS con Docker Compose y **Caddy** (HTTPS automático; `docker/aws/`). Es el único punto de entrada; ningún cliente se conecta a la base de datos.
 - **Persistencia:** PostgreSQL con PostGIS para las consultas geoespaciales y el modo degradado de ruteo.
-- **Ruteo y mapas:** OpenStreetMap con OSRM autoalojado. Reemplaza a Google Maps Platform por ser gratuito y sin cuota ([ADR-0005](docs/ADR/0005-openstreetmap-y-osrm-en-lugar-de-google-maps.md), propuesta).
+- **Ruteo y mapas:** OpenStreetMap con OSRM (hoy el servidor público; uno propio es una mejora). Reemplaza a Google Maps Platform por ser gratuito y sin cuota ([ADR-0005](docs/ADR/0005-openstreetmap-y-osrm-en-lugar-de-google-maps.md)).
 - **Tiempo real:** polling HTTP cada 10–15 s ([ADR-0011](docs/ADR/0011-tiempo-real-por-polling-http.md)).
 
 El detalle (componentes, flujos, despliegue y cambios respecto del diseño inicial) está en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

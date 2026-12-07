@@ -1,5 +1,7 @@
 # Despliegue de la demo (gratis)
 
+> **Ambiente actual:** Render (API) + Netlify (panel) + **Amazon RDS** (PostgreSQL + PostGIS). Neon fue la base inicial y quedó sin uso; donde este documento dice Neon, aplica lo mismo con RDS (ver «Base en Amazon RDS»). `APP_DEMO_MODE=false` en el ambiente real. Los PDF de licencias van cifrados en la base (no en el disco de Render, que se borra al reiniciar).
+
 Neon (PostgreSQL + PostGIS) · Render (API en Docker) · Netlify (panel web) · APK firmado. Todo se configura por variables de entorno: para migrar a AWS (RDS, ECS/App Runner, S3 + CloudFront) solo cambian los valores. Ningún secreto vive en el repositorio.
 
 ## Variables del servicio en Render
@@ -18,7 +20,7 @@ Neon (PostgreSQL + PostGIS) · Render (API en Docker) · Netlify (panel web) · 
 | `OSRM_BASE_URL` | `https://router.project-osrm.org` (servidor público, solo demo; si falla, la API usa el respaldo local) |
 | `MIGRAR_AL_ARRANCAR` | `true`: cada despliegue aplica las migraciones al arrancar (el plan gratis no tiene pre-deploy) |
 
-`PORT` lo inyecta Render. Las `DEMO_*` van solo en `.env.neon` (siembra local), no en Render. El health check es `/up`. No hay cron ni worker: la API no define tareas programadas ni jobs en cola.
+`PORT` lo inyecta Render. Las `DEMO_*` van solo en `.env.neon` (siembra local), no en Render. El health check es `/up`. No hay cron ni worker: la limpieza de la traza GPS se ejecuta al finalizar una ruta (una vez al día) o con `ecoruta:limpiar-gps`.
 
 ## Base en Amazon RDS en vez de Neon
 

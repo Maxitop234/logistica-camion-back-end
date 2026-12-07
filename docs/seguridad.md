@@ -15,4 +15,4 @@ Resumen verificable por pruebas (`tests/Feature/SeguridadInyeccionTest.php`, `Au
 | Errores | Respuestas genéricas sin trazas ni SQL; `APP_DEBUG=false` en producción. |
 | Secretos | Solo por variables de entorno; ningún secreto en el repositorio. |
 
-Pendientes conocidos: CSP del panel sin `script-src` (el build web de Flutter requiere revisarlo en el despliegue) y retención de la traza GPS (ver `SECURITY.md`).
+Pendiente conocido: CSP del panel sin `script-src` (el build web de Flutter requiere revisarlo en el despliegue). La retención de la traza GPS (`ecoruta:limpiar-gps`) y la auditoría inmutable por trigger ya están implementadas (ver `SECURITY.md`).

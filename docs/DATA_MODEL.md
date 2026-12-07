@@ -19,9 +19,8 @@ erDiagram
     users ||--o| administradores : "perfil"
     users ||--o| choferes : "perfil"
     users ||--o{ audit_logs : "genera"
-    choferes ||--o{ licencias_conducir : "presenta"
+    choferes ||--o| licencias_archivos : "PDF cifrado"
     choferes |o--o| camiones : "chofer_actual"
-    choferes ||--o{ dispositivos_moviles : "usa"
     sectores ||--o{ puntos : "agrupa"
     puntos ||--o| dispositivos : "monitoreado por"
     dispositivos ||--o{ lecturas_puntos : "envía"
@@ -29,11 +28,9 @@ erDiagram
     choferes ||--o{ rutas : "conduce"
     rutas ||--|{ ruta_puntos : "paradas"
     puntos ||--o{ ruta_puntos : "visitado en"
-    rutas ||--o{ ubicaciones_gps : "traza"
-    camiones ||--o{ ubicaciones_gps : "posiciones"
-    dispositivos_moviles ||--o{ ubicaciones_gps : "captura"
-    rutas ||--o{ consumo_comunicaciones : ""
-    metas_kpi ||--o{ alertas : ""
+    rutas ||--o{ telemetria_gps : "traza"
+    camiones ||--o{ telemetria_gps : "posiciones"
+    choferes ||--o{ telemetria_gps : "captura"
 ```
 
 ## 3. Equivalencia con el diseño inicial
@@ -45,28 +42,27 @@ erDiagram
 | `puntos_reciclaje` (`nombre_sector`, `ubicacion_geom`) | `puntos` + `sectores` | El sector pasa a tabla propia con sus días de recolección |
 | `rutas` (`trazado_geom`, `modo_calculo`) | `rutas` | `encoded_polyline` (texto) en lugar de `LineString`; `modo_calculo` = `osrm` o `proximidad` |
 | `paradas_ruta` (`uuid_sincronizacion`) | `ruta_puntos` (`sync_uuid`) | Mismo propósito: idempotencia offline |
-| `telemetria_gps` | `ubicaciones_gps` | Agrega `camion_id`, `precision_m` y `dispositivo_movil_id` |
+| `telemetria_gps` | `telemetria_gps` | Agrega `ruta_id`, `camion_id`, `chofer_id`, `precision_m` y `ping_uuid` (idempotencia) |
 | `lecturas_sensor_iot` (`mac_esp32`) | `dispositivos` + `lecturas_puntos` | El dispositivo pasa a ser una entidad administrable (kits de sensores) |
-| — | `licencias_conducir`, `dispositivos_moviles`, `consumo_comunicaciones`, `metas_kpi`, `alertas` | Nuevas en el diseño vigente |
+| — | `licencias_archivos`, `parametros_operativos`, `cargas_combustible`, `camion_arriendos`, `desvios_ruta`, `notificaciones_chofer` | Nuevas en el diseño vigente. No existen `licencias_conducir`, `dispositivos_moviles`, `consumo_comunicaciones`, `metas_kpi` ni `alertas` (las alertas de KPI se calculan al consultar) |
 
 ## 4. Tablas implementadas ✅
 
 ### `users`
-`id`, `name`, `email` (único), `email_verified_at`, `password` (bcrypt), `remember_token`, `role` (`administrador` \| `chofer` \| `sysadmin`, índice, por defecto `chofer`), `is_active` (bool), `debe_cambiar_password` (bool), `cuenta_protegida` (bool; cuentas de DemoSeeder), `password_cambiada_en`, columnas de 2FA de Fortify (`two_factor_*`), timestamps.
+`id`, `name` (genérico: `Administrador` o `Chofer`; el nombre real vive cifrado en `administradores.nombre_completo` y `choferes.nombre_cifrado`), `email` (único), `email_verified_at`, `password` (bcrypt), `remember_token`, `role` (`administrador` \| `chofer` \| `sysadmin`, índice, por defecto `chofer`), `is_active` (bool), `debe_cambiar_password` (bool), `cuenta_protegida` (bool; cuentas de DemoSeeder), `password_cambiada_en`, columnas de 2FA de Fortify (`two_factor_*`), timestamps.
 
 ### `administradores`
 `id`, `user_id` (único → `users`, cascade), `nombre_completo` (text), `cargo`, `telefono`, timestamps.
 
 ### `choferes`
 `id`, `user_id` (único → `users`, cascade), `nombre_cifrado` (text, `encrypted`), `rut_hash` (único, HMAC-SHA256 del RUT normalizado con `APP_KEY`), `licencia_clase` (nullable: `null` = pendiente; se fija al crear o al verificar), `telefono_cifrado` (`encrypted`), `disponible` (bool), timestamps.
-> Con BE-12, `licencia_clase` pasa a reflejar la licencia **verificada** vigente (copia desnormalizada de `licencias_conducir`).
+> `licencia_clase` queda en `null` hasta que el administrador verifica la licencia y la fija (ver «Licencias»).
 
 ### `camiones`
 `id`, `patente` (único, 10), `marca`, `modelo`, `anio`, `capacidad_kg` (decimal 8,2), `estado_operativo` (`disponible` \| `en_ruta` \| `mantenimiento` \| `inactivo`, índice), `chofer_actual_id` (→ `choferes`, nullOnDelete, único por regla de validación), `ultima_latitud`, `ultima_longitud` (decimal 10,7), `velocidad_actual_kmh` (decimal 5,2), `ultima_actualizacion_gps`, timestamps.
-> BE-12 agrega `peso_bruto_vehicular_kg` (decimal 8,2) para validar la clase de licencia requerida.
 
 ### `audit_logs`
-`id`, `user_id` (nullable), `accion` (`login`, `logout`, `failed_login`; BE-02 agrega `camion_desactivado`, `chofer_desactivado`, `licencia_verificada`, `ruta_generada`, `ruta_cancelada`, `token_iot_rotado`), `ip_address`, `user_agent`, `detalles` (jsonb, **sin datos personales**), `created_at`. Índice `(user_id, created_at)`.
+`id`, `user_id` (nullable), `accion` (`login`, `logout`, `failed_login`; BE-02 agrega `camion_desactivado`, `chofer_desactivado`, `licencia_verificada`, `ruta_generada`, `ruta_cancelada`, `token_iot_rotado`), `ip_address`, `user_agent`, `detalles` (jsonb, **sin datos personales**), `created_at`. Índice `(user_id, created_at)`. **Inmutable:** un trigger de PostgreSQL (`audit_logs_inmutable`) rechaza `UPDATE` y `DELETE` (solo deja pasar el `ON DELETE SET NULL` de `user_id` al eliminar una cuenta). `TRUNCATE` sigue permitido y lo usa `ecoruta:preparar-produccion`.
 
 ### Tablas del framework
 `personal_access_tokens` (Sanctum; `name` = `device_name`), `password_reset_tokens`, `sessions`, `cache`, `jobs`, `passkeys` (Fortify, sin uso en la API; evaluar en BE-02).
@@ -156,26 +152,22 @@ Las columnas `seleccion_criterio`, `seleccion_cantidad`, `seleccion_priorizar_ll
 `id`, `ruta_id` (FK cascade), `punto_id` (FK restrict), `orden_parada` (smallint), `estado_llenado_inicial` (null si era desconocido), `motivo_inclusion` (`sensor`, `manual`, `observacion`, `calendario`), `estado_parada` (`pendiente`, `recolectado`, `omitido`), `hora_estimada_llegada` (timestampTz), `duracion_estimada_tramo_seg` (int), `hora_real_recoleccion` (timestampTz null, hora del teléfono), `nivel_observado` (string null), `sync_uuid` (uuid único null), `sincronizado_offline` (bool), `observaciones` (text null), timestamps.
 Índices únicos: `sync_uuid`, `(ruta_id, orden_parada)`.
 
-### `dispositivos_moviles` — teléfonos rastreadores (BE-08)
-`id`, `chofer_id` (FK), `identificador_instalacion` (uuid único, header `X-Device-Id`), `plataforma` (`android`, `ios`, `web`), `modelo` (null), `version_app`, `permiso_ubicacion` (`siempre`, `en_uso`, `denegado`, `desconocido`), `ultimo_ping_en`, `ultima_precision_m`, `ultima_bateria_porcentaje`, `activo`, timestamps.
-
-### `ubicaciones_gps` (BE-07)
-`id`, `camion_id` (FK cascade), `ruta_id` (FK cascade), `chofer_id` (FK null), `dispositivo_movil_id` (FK null), `latitud`, `longitud` (decimal 10,7), `velocidad_kmh` (decimal 5,2 null), `rumbo_grados` (smallint null), `precision_m` (decimal 6,2 null), `capturado_en` (timestampTz), `recibido_en` (timestampTz).
-Índices: `(camion_id, capturado_en desc)`, `(ruta_id, capturado_en)`. Retención: `GPS_RETENCION_DIAS` (BE-18).
+### `telemetria_gps` (BE-07)
+`id`, `ruta_id` (FK cascade), `camion_id` (FK cascade), `chofer_id` (FK cascade), `ping_uuid` (uuid único, idempotencia), `latitud`, `longitud` (decimal 10,7), `velocidad_kmh` (decimal 6,2), `precision_m` (decimal 6,2 null), `es_simulado` (bool), `capturado_en`, timestamps.
+Índices: `(ruta_id, capturado_en)`, `(camion_id, capturado_en)`. Retención: `GPS_RETENCION_DIAS` (90 por defecto): `ecoruta:limpiar-gps` borra lo más antiguo en lotes de 5.000; sin scheduler (Render) se ejecuta una vez al día, un lote, al finalizar una ruta (`LimpiezaDeTelemetria`); `0` desactiva la limpieza y el modo demostración no la ejecuta sola.
 
 ### `desvios_ruta`
 
 Tramos en que el camión se alejó de la ruta planificada (ver `docs/API.md` §3.6). Una fila por (`ruta_id`, `inicio_en`): `chofer_id`, `camion_id`, `fin_en`, `distancia_m`, `max_separacion_m`, `geometria_real` y `geometria_planificada` (polilíneas), `clave_tramo` (celdas de inicio y fin para agrupar repeticiones), `centro_latitud/longitud`, `motivo_codigo` y `motivo_texto` (opcionales, los informa el chofer) y `revisado_en`.
 
-### `consumo_comunicaciones` (BE-09)
-`id`, `fecha` (date), `origen_tipo` (`dispositivo_iot`, `dispositivo_movil`), `origen_id`, `peticiones` (int), `bytes_entrada` (bigint), `bytes_salida` (bigint), `errores` (int), `rssi_suma`, `rssi_muestras` (para el promedio). Único `(fecha, origen_tipo, origen_id)`; se actualiza con *upsert* incremental.
+### Licencias (BE-12)
+`choferes` guarda `licencia_estado` (`pendiente`, `verificada`, `rechazada`), `licencia_archivo_path` (identificador opaco del documento), `licencia_archivo_nombre`, `licencia_archivo_sha256`, `licencia_subida_en`, `licencia_verificada_por_user_id/en`, `licencia_borrado_habilitado`, `licencia_motivo_rechazo` y `licencia_rechazada_por_user_id/en`.
 
-### `licencias_conducir` (BE-12)
-`id`, `chofer_id` (FK cascade), `clase`, `numero` (string null, `encrypted`), `fecha_ultimo_control` (date), `fecha_proximo_control` (date), `municipalidad`, `documento_path` (disco privado), `certificado_hoja_vida_path` (null), `estado` (`pendiente`, `verificada`, `rechazada`, `vencida`), `verificada_por_user_id` (FK null), `verificada_en` (timestampTz null), `observacion` (text null), `vigente` (bool: la última presentada), timestamps.
+### `licencias_archivos`
+`id`, `chofer_id` (FK único, cascade), `contenido` (text; PDF cifrado con el cast `encrypted` de Laravel), timestamps. Reemplaza al disco privado, que en Render se borra al reiniciar (ADR-0010).
 
-### `metas_kpi` y `alertas` (BE-13, BE-14)
-- `metas_kpi`: `kpi_id` (`KPI-01` … `KPI-06`, único), `meta` (decimal 6,2), `comparador` (`>=`, `<=`), `tolerancia` (decimal null, p. ej. 15 % o 15 min), `actualizada_por_user_id`, timestamps. El seeder carga las metas iniciales del ADR-0009.
-- `alertas`: `id`, `tipo` (`kpi_bajo_meta`, `tramo_anomalo`, `sensor_sin_reporte`, `bateria_baja`, `licencia_por_vencer`, `gps_sin_senal`), `prioridad`, `titulo`, `detalle` (jsonb), `kpi_id` null, `ruta_id` null, `dispositivo_id` null, `resuelta_en` null, timestamps.
+### KPI y alertas (BE-13, BE-14)
+No hay tablas de metas ni de alertas: los doce KPI, sus metas y las alertas se calculan al consultar (`KpiCalculatorService`, `KpiAlertasService`). Los parámetros editables (precio del combustible, jornada, umbrales) están en `parametros_operativos`.
 
 ## 6. Estados y transiciones
 

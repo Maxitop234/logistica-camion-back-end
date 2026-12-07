@@ -1,6 +1,6 @@
 # ADR-0007: Conectividad del nodo IoT (Wi-Fi, celular o LoRaWAN)
 
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 - **Fecha:** 2026-11-18
 - **Relacionado con:** IOT-01, IOT-02, DOC-01, BE-09
 

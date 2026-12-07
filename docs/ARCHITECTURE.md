@@ -39,29 +39,28 @@ flowchart LR
         APP["App chofer<br/>Flutter Android/iOS<br/>Drift: caché + outbox"]
         ESP["Firmware ESP32<br/>C++ / PlatformIO"]
     end
-    subgraph EC2["Servidor de aplicación (Docker)"]
-        NGINX["Nginx<br/>TLS 443"]
-        API["Laravel 13 API<br/>PHP-FPM"]
-        WORK["Worker de colas<br/>+ scheduler"]
-        OSRM["OSRM<br/>extracto OSM Temuco"]
+    subgraph Render["Render (Docker)"]
+        API["Laravel 13 API<br/>php artisan serve"]
     end
-    DB[("PostgreSQL + PostGIS<br/>RDS, subred privada")]
-    S3[("S3<br/>respaldos y documentos")]
+    NETLIFY["Netlify<br/>panel Flutter web"]
+    OSRM["OSRM público<br/>router.project-osrm.org"]
+    DB[("PostgreSQL + PostGIS<br/>Amazon RDS, SSL")]
 
-    WEB & APP & ESP -->|HTTPS| NGINX --> API
+    NETLIFY -.->|sirve el panel| WEB
+    WEB & APP & ESP -->|HTTPS| API
     API --> DB
-    WORK --> DB
-    API -->|HTTP interno| OSRM
-    API --> S3
+    API -->|HTTPS| OSRM
 ```
+
+En la alternativa de AWS (`docker/aws/`) todo corre en una EC2 con Docker Compose: **Caddy** (HTTPS automático y panel web) → API → PostgreSQL/PostGIS. No hay Nginx, worker de colas ni S3.
 
 | Contenedor | Tecnología | Estado |
 |---|---|---|
-| API REST | Laravel 13, PHP 8.5, Sanctum | 🟡 Parcial (auth, camiones, choferes) |
-| Worker y scheduler | `queue:work`, `schedule:run` | ⏳ Pendiente (KPI periódicos, limpieza de GPS, alertas) |
+| API REST | Laravel 13, PHP 8.5, Sanctum | ✅ Render (Dockerfile, `php artisan serve`; migra al arrancar con `MIGRAR_AL_ARRANCAR=true`) |
+| Worker y scheduler | `queue:work`, `schedule:run` | ❌ No hay en Render. La limpieza de GPS corre con `ecoruta:limpiar-gps` y una vez al día al finalizar una ruta; el simulador de sensores completa lecturas al consultar |
 | Base de datos | PostgreSQL 18 + PostGIS 3.6 (`postgis/postgis:18-3.6-alpine` en Sail y CI) / RDS + PostGIS | ✅ |
-| Motor de ruteo | OSRM (`osrm/osrm-backend`) con extracto OSM recortado a Temuco–Padre Las Casas | ⏳ Pendiente (BE-10) |
-| Panel admin y app chofer | Flutter (repo hermano) | 🟡 Parcial; vistas simuladas por reemplazar |
+| Motor de ruteo | OSRM público (`OSRM_BASE_URL`); servidor propio como mejora ([RUTEO_PROPIO_FUTURO.md](RUTEO_PROPIO_FUTURO.md)) | ✅ |
+| Panel admin y app chofer | Flutter (repo hermano): panel en Netlify, APK del chofer en GitHub Releases | ✅ |
 | Firmware del nodo | ESP32 DevKit + sensor ultrasónico, PlatformIO | 🔄 Compila; sin probar con hardware (IOT-01) |
 
 ## 3. Componentes del back-end
@@ -71,16 +70,15 @@ flowchart LR
 | Autenticación y roles | Login con token Sanctum, `me`, logout, middleware `role:` y `active`, limitación de intentos | `AuthController`, `EnsureUserHasRole`, `EnsureUserIsActive` | ✅ | — |
 | Auditoría | Registro de login, logout, fallos y acciones críticas | `AuditLog::registrar` | ✅ (ampliar) | BE-02 |
 | Flota | CRUD de camiones y choferes, asignación chofer ↔ camión | `CamionController`, `ChoferController` | ✅ | — |
-| Licencias | Documento de licencia, vencimiento, verificación y regla clase ↔ camión | `app/Services/Licencias/` | ⏳ | BE-12 |
-| Puntos y sectores | Puntos georreferenciados, sector y día de recolección, estado de llenado | `PuntoController`, `SectorController` | ⏳ | BE-03, BE-04 |
+| Licencias | PDF de la hoja de vida cifrado en `licencias_archivos`, verificación, rechazo, destrabado y bloqueo | `LicenciaChoferController`, `LicenciaArchivo` | ✅ | BE-12 |
+| Puntos y sectores | Puntos georreferenciados, sector y día de recolección, estado de llenado | `PuntoController`, `SectorController` | ✅ | BE-03, BE-04 |
 | Sensores IoT | Vinculación con el código de la etiqueta, token por dispositivo (tabla `dispositivos`), calibración, batería, señal y alertas | `DispositivoController`, `VinculacionIotController`, `app/Services/Iot/` | ✅ | BE-05 |
 | Ingesta IoT | `POST /iot/lecturas`, validación, cálculo de porcentaje y estado; tablas `lecturas_puntos` y `lecturas_invalidas` | `IotLecturaController`, `app/Services/Iot/RecepcionDeLecturas` | ✅ | BE-06 |
-| GPS | Ping del teléfono, flota en vivo, traza histórica | `GpsController` | ⏳ | BE-07 |
-| Administración de GPS | Estado de cada teléfono rastreador: último ping, precisión, batería, permisos | `DispositivoMovilController` | ⏳ | BE-08 |
-| Comunicaciones | Peticiones y bytes por dispositivo y día, señal, estimación mensual | middleware `RegistrarConsumo` | ⏳ | BE-09 |
-| Motor de rutas | Filtrar puntos listos, ordenar con OSRM y caer a proximidad PostGIS si falla | `app/Services/Rutas/` | ⏳ | BE-10 |
-| Ejecución de ruta | Ruta activa del chofer, iniciar, recolectar, sincronizar lote, finalizar | `RutaChoferController` | ⏳ | BE-11 |
-| KPI | Métricas base y KPI con meta, alertas y exportación PDF/CSV | `app/Services/Kpi/` | ⏳ | BE-13, BE-14 |
+| GPS | Ping del teléfono, flota en vivo, traza por ruta y retención (`LimpiezaDeTelemetria`) | `GpsController`, `GpsTelemetryService` | ✅ | BE-07 |
+| Administración de GPS y comunicaciones | Estado por teléfono y consumo de datos | — | ❌ No implementado | BE-08, BE-09 |
+| Motor de rutas | Seleccionar puntos, ordenar con OSRM y caer a proximidad en línea recta si falla | `app/Services/Rutas/`, `OsmRouteOptimizerService` | ✅ | BE-10 |
+| Ejecución de ruta | Ruta activa del chofer, iniciar, sincronizar lote, finalizar, cancelar | `RutaController` | ✅ | BE-11 |
+| KPI | Doce KPI con meta, alertas y exportación PDF/XLSX/CSV | `KpiCalculatorService`, `KpiAlertasService`, `KpiExportService` | ✅ | BE-13, BE-14 |
 
 ## 4. Flujos principales
 
@@ -155,13 +153,14 @@ sequenceDiagram
 
 | Entorno | Infraestructura | Uso |
 |---|---|---|
-| Local | Laravel Sail (`compose.yaml`): `laravel.test` + `pgsql`, más el servicio `osrm` (BE-10) | Desarrollo y pruebas |
-| Staging | Servidor accesible por HTTPS desde internet: AWS EC2 + Docker; RDS o PostgreSQL en el mismo host durante el piloto (BE-16) | Pruebas en terreno con teléfonos reales y nodos ESP32. **Necesario para la demo final** |
-| Producción | Objetivo: EC2 `t3.medium` (2 vCPU, 4 GiB) + RDS PostgreSQL/PostGIS en subred privada + S3 + Route 53 + CloudWatch/SNS; CI/CD con GitHub Actions | Operación |
+| Local | Laravel Sail (`compose.yaml`): `laravel.test` + `pgsql`; usa el OSRM público | Desarrollo y pruebas |
+| Ambiente actual (demostración y pruebas en terreno) | **Render** (API, Docker, plan gratuito; el auto-deploy está apagado y se despliega con un deploy hook) + **Netlify** (panel web) + **Amazon RDS** PostgreSQL 18 con PostGIS (SSL obligatorio; el security group solo admite las IP de salida de Render y la de desarrollo) | Pruebas en terreno con teléfonos reales y nodos ESP32 y la demostración final |
+| Alternativa AWS | `docker/aws/ecoruta-aws.sh`: EC2 con Docker Compose, **Caddy** (HTTPS automático y panel web), API y PostgreSQL/PostGIS en el mismo host | Despliegue autónomo en el Learner Lab |
+| Producción (objetivo) | EC2 + RDS en subred privada, scheduler/worker, OSRM propio, respaldos y monitoreo | Pendiente; ver [ROADMAP](ROADMAP.md) |
 
 **Por qué un servidor público antes de la demo final:** los teléfonos de los choferes y los ESP32 envían datos desde la calle. Con `localhost` no hay datos reales que mostrar.
 
-**OSRM en 4 GiB de RAM:** se preprocesa solo un recorte del extracto de Chile (Geofabrik) con la caja de Temuco–Padre Las Casas (`osmium extract --bbox`). Así el preprocesamiento y el consumo de memoria quedan acotados.
+**OSRM:** hoy se usa el servidor público (sin garantías). Un servidor propio con un recorte del extracto de Chile (Geofabrik, `osmium extract --bbox`) para Temuco–Padre Las Casas queda descrito en [RUTEO_PROPIO_FUTURO.md](RUTEO_PROPIO_FUTURO.md).
 
 ## 6. Atributos de calidad y cómo se cumplen
 
@@ -169,23 +168,23 @@ sequenceDiagram
 |---|---|
 | Posición GPS ≤ 30 s | Ping cada 10–15 s; el panel consulta `/gps/flota` cada 10–15 s; la última posición se guarda en `camiones` (sin JOIN sobre el histórico). |
 | Estado de un punto ≤ 5 min | Nodo con período ≤ 5 min (configurable desde la respuesta de la API) y buffer con reintentos. |
-| Ruta ≤ 2 min | OSRM local (sub-segundo para decenas de puntos), timeout de 20 s y modo degradado por proximidad. |
+| Ruta ≤ 2 min | OSRM con timeout y modo degradado por proximidad (el OSRM público limita a 100 coordenadas por consulta). |
 | P95 ≤ 800 ms | Índices por estado y fecha, respuestas paginadas y caché del tablero de KPI. Se verifica con k6 (BE-17). |
 | Cero pérdida de registros offline | Outbox en Drift, `sync_uuid` único y sincronización por lotes. |
-| Disponibilidad 95 % | Health check en `/` (o `/up`), reinicio automático de contenedores y respaldos con PITR. |
+| Disponibilidad 95 % | Health check en `/up` y reinicio automático en Render. Sin réplica ni respaldos automáticos en la RDS de demostración. |
 
 ## 7. Cambios respecto del diseño inicial
 
-Actualizar los diagramas con estos cambios es la tarea DOC-02.
+Resumen de lo que cambió respecto del diseño original:
 
 | Tema | Diseño inicial | Vigente | Motivo |
 |---|---|---|---|
-| Mapas y ruteo | Google Maps Platform (Routes/Directions) | OpenStreetMap + OSRM autoalojado; modo degradado PostGIS | Gratuito y sin cuota ([ADR-0005](ADR/0005-openstreetmap-y-osrm-en-lugar-de-google-maps.md)) |
+| Mapas y ruteo | Google Maps Platform (Routes/Directions) | OpenStreetMap + OSRM (público hoy); modo degradado por proximidad | Gratuito y sin cuota ([ADR-0005](ADR/0005-openstreetmap-y-osrm-en-lugar-de-google-maps.md)) |
 | Conectividad del sensor | Wi-Fi 802.11 b/g/n (también se consideró LoRaWAN) | Wi-Fi en el piloto; LTE-M o NB-IoT como escalamiento; LoRaWAN solo con gateway justificado | Hay que justificar alcance, gateway, permisos y costos ([ADR-0007](ADR/0007-conectividad-del-nodo-iot.md)) |
-| KPI | Seis métricas (tiempos promedio, conteos y ranking) | Seis KPI de resultado contra meta; las métricas quedan como base de cálculo | Un promedio o un conteo es una métrica, no un KPI ([ADR-0009](ADR/0009-kpi-como-resultado-contra-meta.md)) |
-| Choferes | Clase de licencia como texto libre | Documento de licencia, vencimiento, verificación y regla clase ↔ camión | La clase declarada no tenía respaldo verificable ([ADR-0010](ADR/0010-validacion-documental-de-licencias.md)) |
-| Secciones del panel | Flota, puntos, rutas y KPI | Además: kits de sensores, administración de GPS y comunicaciones | Secciones necesarias para operar sensores, GPS y comunicaciones |
-| Nombres de tablas | `usuarios`, `puntos_reciclaje`, `paradas_ruta`, `telemetria_gps`, `lecturas_sensor_iot` | `users`, `puntos`, `ruta_puntos`, `ubicaciones_gps`, `lecturas_iot` | Convención de Laravel; equivalencias en [DATA_MODEL.md](DATA_MODEL.md) |
+| KPI | Seis métricas (tiempos promedio, conteos y ranking) | Doce KPI de resultado contra meta | Un promedio o un conteo es una métrica, no un KPI ([ADR-0009](ADR/0009-kpi-como-resultado-contra-meta.md)) |
+| Choferes | Clase de licencia como texto libre | PDF de la hoja de vida cifrado en la base, verificación y bloqueo del documento | La clase declarada no tenía respaldo verificable ([ADR-0010](ADR/0010-validacion-documental-de-licencias.md)) |
+| Secciones del panel | Flota, puntos, rutas y KPI | Además: sensores, choferes y licencias, camiones y arriendos, combustible, administradores, importaciones y exportaciones | Secciones necesarias para operar sensores, GPS y comunicaciones |
+| Nombres de tablas | `usuarios`, `puntos_reciclaje`, `paradas_ruta`, `telemetria_gps`, `lecturas_sensor_iot` | `users`, `puntos`, `ruta_puntos`, `telemetria_gps`, `lecturas_puntos` | Convención de Laravel; equivalencias en [DATA_MODEL.md](DATA_MODEL.md) |
 | Coordenadas | `GEOMETRY(Point/LineString, 4326)` | `decimal(10,7)` en `camiones`; PostGIS habilitado para las columnas geográficas nuevas (BE-01, BE-03) | Los clientes reciben latitud y longitud decimales |
 | Panel web | "Aplicación web" sin tecnología explícita | Flutter web (misma base de código que la app) | [ADR-0002 del front-end](../../logistica_camion_front_end/docs/ADR/0002-flutter-base-unica-web-y-movil.md) |
 
