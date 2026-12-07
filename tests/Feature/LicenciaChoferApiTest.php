@@ -3,9 +3,11 @@
 use App\Models\Administrador;
 use App\Models\AuditLog;
 use App\Models\Chofer;
+use App\Models\LicenciaArchivo;
 use App\Models\SolicitudBorradoLicencia;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -54,8 +56,11 @@ test('el chofer sube un pdf valido a disco privado, queda bloqueado y se audita'
     expect($chofer->licencia_archivo_path)->not->toBeNull()
         ->and($chofer->licencia_archivo_sha256)->toHaveLength(64);
 
-    Storage::disk('local')->assertExists($chofer->licencia_archivo_path);
-    expect(Storage::disk('public')->allFiles())->toBeEmpty();
+    expect(LicenciaArchivo::where('chofer_id', $chofer->id)->exists())->toBeTrue()
+        ->and(Storage::disk('local')->allFiles())->toBeEmpty()
+        ->and(Storage::disk('public')->allFiles())->toBeEmpty();
+    // El contenido está cifrado en la tabla, no en claro.
+    expect(DB::table('licencias_archivos')->where('chofer_id', $chofer->id)->value('contenido'))->not->toContain('%PDF');
 
     expect(AuditLog::where('accion', 'licencia_subida')->where('user_id', $this->choferUser->id)->exists())->toBeTrue();
 
@@ -132,8 +137,6 @@ test('flujo completo de solicitud de borrado, rechazo, aprobacion y eliminacion 
     $this->actingAs($this->choferUser, 'sanctum')
         ->post('/api/v1/chofer/licencia', ['archivo' => pdfValido()], ['Accept' => 'application/json'])
         ->assertCreated();
-
-    $rutaOriginal = $this->chofer->fresh()->licencia_archivo_path;
 
     // Motivo obligatorio.
     $this->actingAs($this->choferUser, 'sanctum')
@@ -212,7 +215,7 @@ test('flujo completo de solicitud de borrado, rechazo, aprobacion y eliminacion 
         ->assertJsonPath('data.borrado_habilitado', false)
         ->assertJsonPath('data.puede_subir', true);
 
-    Storage::disk('local')->assertMissing($rutaOriginal);
+    expect(LicenciaArchivo::where('chofer_id', $this->chofer->id)->exists())->toBeFalse();
     expect(AuditLog::where('accion', 'licencia_eliminada_chofer')->exists())->toBeTrue();
 
     // El chofer puede subir un nuevo PDF después de eliminar el anterior.
@@ -231,8 +234,6 @@ test('el administrador verifica la licencia con trazabilidad y tambien puede des
     $this->actingAs($this->choferUser, 'sanctum')
         ->post('/api/v1/chofer/licencia', ['archivo' => pdfValido()], ['Accept' => 'application/json'])
         ->assertCreated();
-
-    $rutaPdf = $this->chofer->fresh()->licencia_archivo_path;
 
     // Verificación manual por el administrador.
     $this->actingAs($this->admin, 'sanctum')
@@ -258,7 +259,37 @@ test('el administrador verifica la licencia con trazabilidad y tambien puede des
         ->assertJsonPath('data.licencia.tiene_archivo', false)
         ->assertJsonPath('data.licencia.verificada_por', null);
 
-    Storage::disk('local')->assertMissing($rutaPdf);
+    expect(LicenciaArchivo::where('chofer_id', $this->chofer->id)->exists())->toBeFalse();
     expect(SolicitudBorradoLicencia::where('chofer_id', $this->chofer->id)->where('estado', 'pendiente')->count())->toBe(0);
     expect(AuditLog::where('accion', 'licencia_destrabada_admin')->where('user_id', $this->admin->id)->exists())->toBeTrue();
+});
+
+test('el PDF sobrevive a un disco vacío: se sirve idéntico desde la base de datos', function () {
+    $pdf = pdfValido('mi_hoja.pdf');
+    $original = file_get_contents($pdf->getRealPath());
+
+    $this->actingAs($this->choferUser, 'sanctum')
+        ->post('/api/v1/chofer/licencia', ['archivo' => $pdf], ['Accept' => 'application/json'])
+        ->assertCreated();
+
+    // Simula el reinicio de Render: el disco local queda vacío.
+    Storage::fake('local');
+
+    $respuesta = $this->actingAs($this->choferUser, 'sanctum')->get('/api/v1/chofer/licencia/archivo');
+    $respuesta->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect($respuesta->getContent())->toBe($original)
+        ->and(hash('sha256', $respuesta->getContent()))->toBe($this->chofer->fresh()->licencia_archivo_sha256);
+});
+
+test('un PDF anterior que aún está en disco se sigue sirviendo', function () {
+    $this->chofer->update([
+        'licencia_estado' => Chofer::LICENCIA_PENDIENTE,
+        'licencia_archivo_path' => 'licencias/chofer_1/antiguo.pdf',
+        'licencia_archivo_nombre' => 'antiguo.pdf',
+    ]);
+    Storage::disk('local')->put('licencias/chofer_1/antiguo.pdf', '%PDF-viejo');
+
+    $this->actingAs($this->choferUser, 'sanctum')
+        ->get('/api/v1/chofer/licencia/archivo')
+        ->assertOk();
 });

@@ -379,3 +379,30 @@ test('la recuperación por correo tiene límite de intentos', function () {
     }
     $this->postJson('/api/v1/auth/recuperacion/solicitar', ['email' => 'x@example.com'])->assertStatus(429);
 });
+
+test('el nombre real del administrador no se guarda en users.name', function () {
+    Sanctum::actingAs(segAdmin());
+
+    $this->postJson('/api/v1/administradores', [
+        'nombre' => 'María Soto Pérez', 'email' => 'maria@example.com', 'password_actual' => 'password',
+    ])->assertCreated();
+
+    $user = User::where('email', 'maria@example.com')->first();
+    expect($user->name)->toBe(User::NOMBRE_GENERICO_ADMIN)
+        ->and($user->administrador->nombre_completo)->toBe('María Soto Pérez');
+
+    // El perfil (lo que muestran las pantallas) entrega el nombre real, descifrado.
+    Sanctum::actingAs($user);
+    $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.perfil.nombre', 'María Soto Pérez');
+});
+
+test('la migración reemplaza el nombre en texto plano de los administradores existentes', function () {
+    $admin = segAdmin();
+    DB::table('users')->where('id', $admin->id)->update(['name' => 'Nombre Real Antiguo']);
+    $chofer = User::factory()->create(['role' => 'chofer', 'name' => 'Chofer']);
+
+    (require database_path('migrations/2026_12_07_100100_generalizar_nombre_de_administradores.php'))->up();
+
+    expect($admin->fresh()->name)->toBe(User::NOMBRE_GENERICO_ADMIN)
+        ->and($chofer->fresh()->name)->toBe('Chofer');
+});

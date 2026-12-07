@@ -12,14 +12,15 @@ use App\Http\Resources\LicenciaChoferResource;
 use App\Http\Resources\SolicitudBorradoLicenciaResource;
 use App\Models\AuditLog;
 use App\Models\Chofer;
+use App\Models\LicenciaArchivo;
 use App\Models\NotificacionChofer;
 use App\Models\SolicitudBorradoLicencia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LicenciaChoferController extends Controller
 {
@@ -67,13 +68,12 @@ class LicenciaChoferController extends Controller
         $nombreSeguro = $this->sanitizarNombre($archivo->getClientOriginalName());
         $sha256 = hash_file('sha256', $archivo->getRealPath());
         $tamano = (int) $archivo->getSize();
-        $ruta = $archivo->storeAs(
-            "licencias/chofer_{$chofer->id}",
-            Str::uuid()->toString().'.pdf',
-            'local'
-        );
+        // Identificador opaco del documento; el contenido va cifrado en la base de datos.
+        $ruta = "licencias/chofer_{$chofer->id}/".Str::uuid()->toString().'.pdf';
+        $contenido = (string) file_get_contents($archivo->getRealPath());
 
-        DB::transaction(function () use ($chofer, $ruta, $nombreSeguro, $sha256, $tamano, $request): void {
+        DB::transaction(function () use ($chofer, $ruta, $contenido, $nombreSeguro, $sha256, $tamano, $request): void {
+            LicenciaArchivo::updateOrCreate(['chofer_id' => $chofer->id], ['contenido' => $contenido]);
             $chofer->update([
                 'licencia_estado' => Chofer::LICENCIA_PENDIENTE,
                 'licencia_archivo_path' => $ruta,
@@ -102,9 +102,9 @@ class LicenciaChoferController extends Controller
     }
 
     /**
-     * Sirve el PDF propio del chofer autenticado desde el disco privado.
+     * Sirve el PDF propio del chofer autenticado desde el la base de datos (cifrado).
      */
-    public function miArchivo(Request $request): StreamedResponse|JsonResponse
+    public function miArchivo(Request $request): Response|JsonResponse
     {
         $chofer = $this->choferAutenticado($request);
         if (! $chofer instanceof Chofer) {
@@ -205,9 +205,7 @@ class LicenciaChoferController extends Controller
             ]);
         });
 
-        if (is_string($rutaAnterior) && Storage::disk('local')->exists($rutaAnterior)) {
-            Storage::disk('local')->delete($rutaAnterior);
-        }
+        $this->borrarArchivo($chofer, $rutaAnterior);
 
         return new LicenciaChoferResource($chofer->fresh()->load(self::RELACIONES_LICENCIA));
     }
@@ -215,7 +213,7 @@ class LicenciaChoferController extends Controller
     /**
      * Sirve el PDF de un chofer al administrador autenticado.
      */
-    public function archivoPorAdmin(Chofer $chofer): StreamedResponse|JsonResponse
+    public function archivoPorAdmin(Chofer $chofer): Response|JsonResponse
     {
         return $this->responderPdf($chofer);
     }
@@ -364,9 +362,7 @@ class LicenciaChoferController extends Controller
             );
         });
 
-        if (is_string($rutaAnterior) && Storage::disk('local')->exists($rutaAnterior)) {
-            Storage::disk('local')->delete($rutaAnterior);
-        }
+        $this->borrarArchivo($chofer, $rutaAnterior);
 
         return new ChoferResource($chofer->fresh()->load([
             'user',
@@ -427,9 +423,7 @@ class LicenciaChoferController extends Controller
             );
         });
 
-        if (is_string($rutaAnterior) && Storage::disk('local')->exists($rutaAnterior)) {
-            Storage::disk('local')->delete($rutaAnterior);
-        }
+        $this->borrarArchivo($chofer, $rutaAnterior);
 
         return new ChoferResource($chofer->fresh()->load([
             'user',
@@ -443,22 +437,42 @@ class LicenciaChoferController extends Controller
         return $request->user()?->chofer()->first();
     }
 
-    private function responderPdf(Chofer $chofer): StreamedResponse|JsonResponse
+    /**
+     * Elimina el contenido del PDF (base de datos y, si quedara, el disco antiguo).
+     */
+    private function borrarArchivo(Chofer $chofer, mixed $rutaAnterior): void
     {
-        if (! $chofer->tieneArchivoLicencia() || ! Storage::disk('local')->exists($chofer->licencia_archivo_path)) {
+        LicenciaArchivo::where('chofer_id', $chofer->id)->delete();
+
+        if (is_string($rutaAnterior) && Storage::disk('local')->exists($rutaAnterior)) {
+            Storage::disk('local')->delete($rutaAnterior);
+        }
+    }
+
+    private function responderPdf(Chofer $chofer): Response|JsonResponse
+    {
+        $contenido = null;
+        if ($chofer->tieneArchivoLicencia()) {
+            $archivo = $chofer->archivoLicencia()->first();
+            if ($archivo instanceof LicenciaArchivo) {
+                $contenido = $archivo->contenido;
+            } elseif (Storage::disk('local')->exists($chofer->licencia_archivo_path)) {
+                // Documento anterior a la migración que aún sigue en el disco.
+                $contenido = Storage::disk('local')->get($chofer->licencia_archivo_path);
+            }
+        }
+
+        if (! is_string($contenido)) {
             return response()->json(['message' => 'No existe un documento PDF cargado para este chofer.'], 404);
         }
 
         $nombre = $this->sanitizarNombre($chofer->licencia_archivo_nombre ?? 'hoja_vida_conductor.pdf');
 
-        return Storage::disk('local')->response(
-            $chofer->licencia_archivo_path,
-            $nombre,
-            [
-                'Content-Type' => 'application/pdf',
-                'X-Content-Type-Options' => 'nosniff',
-            ]
-        );
+        return response($contenido, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$nombre.'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function sanitizarNombre(string $nombre): string

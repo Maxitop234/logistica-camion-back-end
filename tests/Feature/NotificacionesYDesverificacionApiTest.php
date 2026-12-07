@@ -3,6 +3,7 @@
 use App\Models\Administrador;
 use App\Models\AuditLog;
 use App\Models\Chofer;
+use App\Models\LicenciaArchivo;
 use App\Models\NotificacionChofer;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -39,8 +40,6 @@ test('admin recibe alerta de PDF pendiente de revision y puede verificar y desve
         ->post('/api/v1/chofer/licencia', ['archivo' => pdfPruebaNotif()], ['Accept' => 'application/json'])
         ->assertCreated();
 
-    $rutaPdf = $this->chofer->fresh()->licencia_archivo_path;
-
     $this->actingAs($this->admin, 'sanctum')
         ->getJson('/api/v1/notificaciones/licencias')
         ->assertOk()
@@ -68,7 +67,7 @@ test('admin recibe alerta de PDF pendiente de revision y puede verificar y desve
         ->assertJsonPath('data.licencia.tiene_archivo', true)
         ->assertJsonPath('data.licencia.verificada_por', null);
 
-    Storage::disk('local')->assertExists($rutaPdf);
+    expect(LicenciaArchivo::where('chofer_id', $this->chofer->id)->exists())->toBeTrue();
     expect(AuditLog::where('accion', 'licencia_desverificada')->where('user_id', $this->admin->id)->exists())->toBeTrue();
 
     // Vuelve a aparecer como PDF pendiente de revisión en la campana del admin.
@@ -171,8 +170,6 @@ test('admin rechaza licencia en revision con motivo, elimina pdf, audita, notifi
         ->post('/api/v1/chofer/licencia', ['archivo' => pdfPruebaNotif('equivocado.pdf')], ['Accept' => 'application/json'])
         ->assertCreated();
 
-    $rutaInicial = $this->chofer->fresh()->licencia_archivo_path;
-
     // Motivo obligatorio y mínimo 5 caracteres.
     $this->actingAs($this->admin, 'sanctum')
         ->postJson("/api/v1/choferes/{$this->chofer->id}/licencia/rechazar", ['motivo' => 'mal'])
@@ -190,7 +187,7 @@ test('admin rechaza licencia en revision con motivo, elimina pdf, audita, notifi
         ->assertJsonPath('data.licencia.motivo_rechazo', $motivo)
         ->assertJsonPath('data.licencia.rechazada_por.nombre', 'María Administradora');
 
-    Storage::disk('local')->assertMissing($rutaInicial);
+    expect(LicenciaArchivo::where('chofer_id', $this->chofer->id)->exists())->toBeFalse();
     expect($this->chofer->fresh()->licencia_rechazada_en)->not->toBeNull();
     expect(AuditLog::where('accion', 'licencia_rechazada')->where('user_id', $this->admin->id)->exists())->toBeTrue();
 

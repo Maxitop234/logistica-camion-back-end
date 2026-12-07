@@ -61,6 +61,7 @@ class LicenciaChoferResource extends JsonResource
         $nombre = match (true) {
             $user->role === 'chofer' => $user->chofer->nombre_cifrado ?? $user->email,
             $user->relationLoaded('administrador') && $user->administrador !== null => $user->administrador->nombre_completo,
+            $user->role === 'administrador' && $user->administrador !== null => $user->administrador->nombre_completo,
             default => $user->name,
         };
 

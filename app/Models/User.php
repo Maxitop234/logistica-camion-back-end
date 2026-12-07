@@ -38,6 +38,12 @@ use Laravel\Sanctum\HasApiTokens;
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
+    /**
+     * Valor de `users.name` para administradores: el nombre real vive cifrado en
+     * `administradores.nombre_completo`, no en texto plano aquí.
+     */
+    public const NOMBRE_GENERICO_ADMIN = 'Administrador';
+
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable, TwoFactorAuthenticatable;
 

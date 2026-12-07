@@ -140,6 +140,16 @@ class Chofer extends Model
         return $dv === $esperado;
     }
 
+    /**
+     * PDF de la licencia guardado cifrado en la base de datos.
+     *
+     * @return HasOne<LicenciaArchivo, $this>
+     */
+    public function archivoLicencia(): HasOne
+    {
+        return $this->hasOne(LicenciaArchivo::class);
+    }
+
     public function tieneArchivoLicencia(): bool
     {
         return is_string($this->licencia_archivo_path) && $this->licencia_archivo_path !== '';

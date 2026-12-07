@@ -41,7 +41,7 @@ class DatabaseSeeder extends Seeder
         $user = User::updateOrCreate(
             ['email' => $email],
             [
-                'name' => $nombre !== '' ? $nombre : 'Administración EcoRuta',
+                'name' => User::NOMBRE_GENERICO_ADMIN,
                 'password' => $password,
                 'role' => 'administrador',
                 'is_active' => true,

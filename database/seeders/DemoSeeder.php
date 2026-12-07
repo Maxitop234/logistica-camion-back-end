@@ -85,7 +85,7 @@ class DemoSeeder extends Seeder
         $user = User::updateOrCreate(
             ['email' => $email],
             [
-                'name' => 'Administración EcoRuta',
+                'name' => User::NOMBRE_GENERICO_ADMIN,
                 'password' => $password,
                 'role' => 'administrador',
                 'is_active' => true,

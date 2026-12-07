@@ -36,7 +36,7 @@ class CrearAdminCommand extends Command
 
         $user = DB::transaction(function () use ($nombre, $email, $cargo, $temporal): User {
             $user = User::create([
-                'name' => $nombre,
+                'name' => User::NOMBRE_GENERICO_ADMIN,
                 'email' => $email,
                 'password' => $temporal,
                 'role' => 'administrador',

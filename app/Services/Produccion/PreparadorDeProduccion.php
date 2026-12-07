@@ -51,7 +51,7 @@ class PreparadorDeProduccion
     private const VACIAR = [
         'audit_logs', 'cache', 'cache_locks', 'camion_arriendos', 'camiones', 'cargas_combustible',
         'codigos_vinculacion', 'desvios_ruta', 'dispositivos', 'failed_jobs', 'job_batches', 'jobs',
-        'lecturas_invalidas', 'lecturas_puntos', 'notificaciones_chofer', 'parametros_operativos',
+        'lecturas_invalidas', 'lecturas_puntos', 'licencias_archivos', 'notificaciones_chofer', 'parametros_operativos',
         'passkeys', 'password_reset_tokens', 'personal_access_tokens', 'proyecciones_flota',
         'puntos_por_ubicar', 'ruta_puntos', 'rutas', 'sessions', 'solicitudes_borrado_licencia',
         'solicitudes_punto', 'solicitudes_reactivacion_chofer', 'telemetria_gps',
@@ -142,7 +142,7 @@ class PreparadorDeProduccion
     private function cuentaAdministrador(string $password): void
     {
         $user = User::firstOrNew(['email' => self::CORREO_ADMIN]);
-        $this->fijarCuenta($user, $password, ['name' => self::NOMBRE_ADMIN, 'role' => 'administrador']);
+        $this->fijarCuenta($user, $password, ['name' => User::NOMBRE_GENERICO_ADMIN, 'role' => 'administrador']);
 
         Administrador::updateOrCreate(['user_id' => $user->id], [
             'nombre_completo' => self::NOMBRE_ADMIN,

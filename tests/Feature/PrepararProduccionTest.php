@@ -3,6 +3,7 @@
 use App\Models\AuditLog;
 use App\Models\Camion;
 use App\Models\Chofer;
+use App\Models\LicenciaArchivo;
 use App\Models\Punto;
 use App\Models\Ruta;
 use App\Models\Sector;
@@ -29,6 +30,8 @@ function sembrarDemo(): array
         'distancia_estimada_km' => 1.7,
         'duracion_estimada_min' => 10,
     ]);
+    LicenciaArchivo::create(['chofer_id' => $chofer->id, 'contenido' => '%PDF-demo']);
+    // La auditoría es inmutable por trigger: el preparador la vacía con TRUNCATE.
     AuditLog::create(['user_id' => $demo->id, 'accion' => 'login']);
 
     return compact('sector', 'real', 'prueba', 'demo');
@@ -49,6 +52,7 @@ it('deja solo las tres cuentas, los puntos reales sin medición y nada de histor
         ->and(Camion::count())->toBe(0)
         ->and(Ruta::count())->toBe(0)
         ->and(AuditLog::count())->toBe(0)
+        ->and(LicenciaArchivo::count())->toBe(0)
         ->and(Punto::pluck('id')->all())->toBe([$d['real']->id])
         ->and(Sector::whereKey($d['sector']->id)->exists())->toBeTrue();
 

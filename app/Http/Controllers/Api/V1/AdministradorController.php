@@ -51,7 +51,7 @@ class AdministradorController extends Controller
 
         $admin = DB::transaction(function () use ($datos, $temporal): Administrador {
             $user = User::create([
-                'name' => $datos['nombre'],
+                'name' => User::NOMBRE_GENERICO_ADMIN,
                 'email' => strtolower(trim($datos['email'])),
                 'password' => $temporal,
                 'role' => 'administrador',
