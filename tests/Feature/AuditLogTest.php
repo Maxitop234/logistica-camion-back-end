@@ -2,6 +2,7 @@
 
 use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -55,4 +56,33 @@ test('existe el indice compuesto user_id y created_at', function () {
         ->implode(' ');
 
     expect($indices)->toContain('(user_id, created_at)');
+});
+
+test('la base rechaza UPDATE y DELETE sobre audit_logs', function () {
+    $log = AuditLog::factory()->create(['accion' => 'login']);
+
+    expect(fn () => DB::transaction(fn () => DB::table('audit_logs')->where('id', $log->id)->update(['accion' => 'otra'])))
+        ->toThrow(QueryException::class, 'inmutable');
+    expect(fn () => DB::transaction(fn () => DB::table('audit_logs')->where('id', $log->id)->delete()))
+        ->toThrow(QueryException::class, 'inmutable');
+
+    expect(AuditLog::find($log->id)->accion)->toBe('login');
+});
+
+test('eliminar una cuenta solo deja en null el user_id de su auditoría', function () {
+    $user = User::factory()->create();
+    $log = AuditLog::factory()->create(['user_id' => $user->id, 'accion' => 'login']);
+
+    $user->delete();
+
+    $log = $log->fresh();
+    expect($log->user_id)->toBeNull()->and($log->accion)->toBe('login');
+});
+
+test('TRUNCATE sigue permitido para el preparador de producción', function () {
+    AuditLog::factory()->count(2)->create();
+
+    DB::statement('TRUNCATE "audit_logs" RESTART IDENTITY');
+
+    expect(AuditLog::count())->toBe(0);
 });
