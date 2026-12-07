@@ -52,7 +52,7 @@ El plan de tareas anterior quedó archivado en [`_archivo/plan-original-tareas.m
 | [BE-17](BE-17-pruebas-de-rendimiento-y-seguridad.md) | Pruebas de rendimiento (k6) y seguridad (ZAP, audit) | P1 | BE-16 | Nelson | C | Pendiente |
 | [BE-18](BE-18-retencion-de-datos-gps.md) | Retención y privacidad de la traza GPS (Ley 21.719) | P1 | BE-07 | Maximiliano | C | Pendiente |
 | [BE-19](BE-19-especificacion-openapi.md) | Especificación OpenAPI de la API | P2 | — | — | — | Pendiente |
-| [BE-20](BE-20-seccion-de-reportes.md) | Sección Reportes: tablas con filtros, Excel e importación | P1 | Exportaciones e importación | Maximiliano | C | En progreso |
+| [BE-20](BE-20-seccion-de-reportes.md) | Sección Reportes: tablas con filtros, Excel e importación | P1 | Exportaciones e importación | Maximiliano | C | Hecha |
 
 ### Front-end Flutter (`../logistica_camion_front_end/tasks/`)
 

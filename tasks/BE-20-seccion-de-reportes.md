@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | En progreso |
+| Estado | Hecha |
 | Prioridad | P1 |
 | Responsable sugerido | Maximiliano |
 | Depende de | Exportaciones e importación desde el panel (ya implementadas) |
@@ -21,7 +21,7 @@ Una sección **Reportes** en el panel del administrador donde se ve cada tabla d
 2. [x] `GET /reportes` y `GET /reportes/{tabla}` con filtros, orden y paginación en la base de datos (`docs/API.md` § Reportes).
 3. [x] `GET /exportaciones` acepta los mismos filtros y orden para descargar lo que se ve.
 4. [x] `GET /importaciones/{tipo}/plantilla` entrega un `.xlsx` vacío con los encabezados esperados.
-5. [ ] Front: sección Reportes en `admin_shell_screen.dart` (tarea FE correspondiente).
+5. [x] Front: sección Reportes en `admin_shell_screen.dart` (`lib/features/reportes/` del cliente Flutter).
 
 ## Criterios de aceptación
 - [x] Leer una tabla completa o página por página da las mismas filas, en el mismo orden.
