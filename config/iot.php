@@ -32,9 +32,9 @@ return [
     ],
 
     'vinculacion' => [
-        // Intentos por minuto: por IP y por código de hardware (frena la fuerza bruta del código de etiqueta).
+        // Intentos por minuto por IP (frena la fuerza bruta del código de etiqueta). No hay límite
+        // por código de hardware: permitiría a un tercero bloquear un sensor ajeno.
         'intentos_por_ip' => (int) env('IOT_VINCULACION_INTENTOS_IP', 10),
-        'intentos_por_hardware' => (int) env('IOT_VINCULACION_INTENTOS_HW', 20),
         'prefijo_hardware' => env('IOT_PREFIJO_HARDWARE', 'ECO'),
     ],
 

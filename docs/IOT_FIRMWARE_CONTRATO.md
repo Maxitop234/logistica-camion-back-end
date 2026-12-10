@@ -43,7 +43,7 @@ arranque ──► ¿hay token en NVS? ──sí──► MEDIR Y ENVIAR ──�
 | `403` `{"message":"Código de vinculación inválido."}` | La etiqueta no corresponde al hardware: no reintentar en bucle; dormir 1 h |
 | `403` `{"message":"El sensor está desactivado."}` | Dormir 24 h y reintentar |
 | `409` `{"message":"El sensor ya está vinculado…"}` | El servidor ya lo tiene activo: ir a 2.2 (si no hay token, el administrador debe rotarlo; ver 2.2) |
-| `429` | Límite de intentos (10/min por IP, 20/min por hardware): dormir 5 min |
+| `429` | Límite de intentos (10/min por IP): dormir 5 min |
 
 ### 2.2 Esperar la aprobación y guardar el token
 

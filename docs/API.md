@@ -279,7 +279,7 @@ Implementado: ver §3.5.
 
 Nadie maneja tokens: cada sensor trae una etiqueta con `codigo_hardware` y un **código de vinculación** secreto (QR). Las etiquetas se generan por lote con `php artisan iot:generar-etiquetas {cantidad} --lote= --prefijo= --salida=etiquetas.csv` (columnas `codigo_hardware,codigo,qr`; el código solo se ve en ese CSV, la base guarda su HMAC). El contrato completo para el firmware está en [IOT_FIRMWARE_CONTRATO.md](IOT_FIRMWARE_CONTRATO.md).
 
-**Endpoints públicos del sensor** (límite `throttle:iot-vinculacion`: 10/min por IP y 20/min por `codigo_hardware`; `429` al excederlo):
+**Endpoints públicos del sensor** (límite `throttle:iot-vinculacion`: 10/min por IP; `429` al excederlo):
 
 - `POST /iot/vinculacion/anunciar` `{codigo_hardware, codigo_vinculacion, firmware_version?, conectividad?: wifi|lte_m|nb_iot|lorawan, tipo_sensor?: hc_sr04|jsn_sr04t}` → `201` (nuevo) o `200` (ya anunciado) `{estado: "pendiente", ...}`. `403` si el código no coincide (mismo mensaje que si el hardware no existe), o si el sensor está desactivado; `409` si ya está activo.
 - `POST /iot/vinculacion/estado` `{codigo_hardware, codigo_vinculacion}` → `{estado: "pendiente"|"activo"|"desactivado", token: string|null, intervalo_lectura_seg, endpoint_lecturas, hora_servidor}`. `token` llega **una sola vez**, en la primera consulta posterior a la aprobación (o a una rotación o reactivación); después es `null`. `404` si aún no se anunció.

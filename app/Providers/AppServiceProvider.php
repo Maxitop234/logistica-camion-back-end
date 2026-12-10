@@ -44,12 +44,10 @@ class AppServiceProvider extends ServiceProvider
         // Contraseña actual y códigos de la cuenta propia: mismo tope que el login.
         RateLimiter::for('cuenta-sensible', fn (Request $request): Limit => Limit::perMinute(5)->by('u:'.($request->user()->id ?? $request->ip())));
 
-        // Un sensor nuevo prueba el código de su etiqueta: se limita por IP y por hardware.
-        RateLimiter::for('iot-vinculacion', fn (Request $request): array => [
-            Limit::perMinute((int) config('iot.vinculacion.intentos_por_ip', 10))->by('ip:'.$request->ip()),
-            Limit::perMinute((int) config('iot.vinculacion.intentos_por_hardware', 20))
-                ->by('hw:'.mb_strtolower((string) $request->input('codigo_hardware'))),
-        ]);
+        // Un sensor nuevo prueba el código de su etiqueta: se limita solo por IP. Un límite por
+        // código de hardware (correlativos y fáciles de adivinar) dejaría a cualquiera bloquear
+        // un sensor ajeno, y el código de 60 bits ya hace inútil la fuerza bruta repartida.
+        RateLimiter::for('iot-vinculacion', fn (Request $request): Limit => Limit::perMinute((int) config('iot.vinculacion.intentos_por_ip', 10))->by('ip:'.$request->ip()));
     }
 
     /**

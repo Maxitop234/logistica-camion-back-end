@@ -74,6 +74,19 @@ test('la vinculacion publica tiene limite de intentos', function () {
     anunciar($this, $this->etiqueta)->assertStatus(429);
 });
 
+test('los intentos fallidos desde otras IP no bloquean a un sensor ajeno', function () {
+    $mal = ['codigo_hardware' => $this->etiqueta['codigo_hardware'], 'codigo' => 'AAAA-AAAA-AAAA'];
+    foreach (['10.0.0.1', '10.0.0.2', '10.0.0.3'] as $ip) {
+        $this->withServerVariables(['REMOTE_ADDR' => $ip]);
+        for ($i = 0; $i < 10; $i++) {
+            anunciar($this, $mal)->assertForbidden();
+        }
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.9']);
+    anunciar($this, $this->etiqueta)->assertCreated();
+});
+
 test('el admin aprueba, elige el punto y el sensor retira su token una sola vez', function () {
     anunciar($this, $this->etiqueta)->assertCreated();
     $punto = Punto::factory()->create();
