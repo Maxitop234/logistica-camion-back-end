@@ -170,7 +170,7 @@ class SolicitudPuntoController extends Controller
             AuditLog::registrar('punto_propuesta_rechazada', $request->user(), $request, [
                 'solicitud_id' => $solicitud->id,
                 'chofer_id' => $solicitud->chofer_id,
-                'motivo_rechazo' => $motivo,
+                'con_motivo_rechazo' => trim((string) $motivo) !== '',
             ]);
 
             NotificacionChofer::crear(

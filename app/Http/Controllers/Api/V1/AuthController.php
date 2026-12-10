@@ -58,8 +58,8 @@ class AuthController extends Controller
         if (! $user || ! Hash::check($request->validated('password'), $user->password)) {
             RateLimiter::hit($clave, self::VENTANA_SEGUNDOS);
             AuditLog::registrar('failed_login', $user, $request, [
-                'email' => $email,
-                'motivo' => 'credenciales_invalidas',
+                'email_huella' => AuditLog::huella($email),
+                'causa' => 'credenciales_invalidas',
                 'device_name' => $deviceName,
             ]);
 
@@ -69,8 +69,8 @@ class AuthController extends Controller
         if (! $user->is_active && $user->role !== 'chofer') {
             RateLimiter::hit($clave, self::VENTANA_SEGUNDOS);
             AuditLog::registrar('failed_login', $user, $request, [
-                'email' => $email,
-                'motivo' => 'usuario_inactivo',
+                'email_huella' => AuditLog::huella($email),
+                'causa' => 'usuario_inactivo',
                 'device_name' => $deviceName,
             ]);
 
@@ -136,7 +136,7 @@ class AuthController extends Controller
                 Cache::put($clave, $desafio, now()->addMinutes(self::DESAFIO_MINUTOS));
             }
             AuditLog::registrar('failed_login', $user, $request, [
-                'motivo' => 'codigo_dos_pasos_invalido',
+                'causa' => 'codigo_dos_pasos_invalido',
                 'device_name' => $desafio['device_name'],
             ]);
 

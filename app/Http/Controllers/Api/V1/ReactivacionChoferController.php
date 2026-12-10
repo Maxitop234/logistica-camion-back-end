@@ -103,7 +103,7 @@ class ReactivacionChoferController extends Controller
                 'chofer_id' => $chofer->id,
                 'solicitud_id' => $nueva->id,
                 'ciclo_desactivacion' => $ciclo,
-                'motivo' => $motivo,
+                'con_motivo' => trim((string) $motivo) !== '',
             ]);
 
             return $nueva;
@@ -201,7 +201,7 @@ class ReactivacionChoferController extends Controller
                 'solicitud_id' => $solicitud->id,
                 'chofer_id' => $solicitud->chofer_id,
                 'ciclo_desactivacion' => $solicitud->ciclo_desactivacion,
-                'motivo_rechazo' => $motivoRechazo,
+                'con_motivo_rechazo' => trim((string) $motivoRechazo) !== '',
             ]);
 
             NotificacionChofer::crear(

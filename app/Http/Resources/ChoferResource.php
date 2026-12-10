@@ -30,6 +30,7 @@ class ChoferResource extends JsonResource
             'disponible' => $this->disponible,
             'motivo_desactivacion' => $this->motivo_desactivacion,
             'desactivado_en' => $this->desactivado_en?->toIso8601String(),
+            'anonimizado_en' => $this->anonimizado_en?->toIso8601String(),
             'solicitud_reactivacion' => $solicitudActual
                 ? SolicitudReactivacionChoferResource::resumen($solicitudActual)
                 : null,

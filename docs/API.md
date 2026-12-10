@@ -66,6 +66,10 @@ Todo error responde `{"message": "…"}` en español y apto para mostrar al usua
 | GET | `/kpis/alertas` | administrador | ⏳ | BE-14 | ✅ |
 | GET | `/kpis/exportar` | administrador | ⏳ | BE-14 | ✅ |
 | GET | `/reportes`, `/reportes/{tabla}` | administrador | ✅ | BE-20 | pendiente |
+| GET | `/auth/aviso-privacidad` | público | ✅ | Ley 21.719 | ✅ |
+| POST | `/auth/aviso-privacidad/acuse` | autenticado | ✅ | Ley 21.719 | ✅ |
+| GET | `/chofer/mis-datos` | chofer (también inactivo) | ✅ | Ley 21.719 | ✅ |
+| POST | `/choferes/{chofer}/anonimizar` | administrador | ✅ | Ley 21.719 | ✅ |
 | GET | `/api/user` (sin `v1`) | autenticado | ⚠️ resto del esqueleto; eliminar | BE-02 | — |
 
 ---
@@ -97,7 +101,7 @@ Errores: `401 Credenciales inválidas.` · `403 La cuenta está desactivada.` ·
 ### 3.2 `POST /auth/logout` · `GET /auth/me`
 
 - `logout` revoca el token actual y responde `200 {"message": "Sesión cerrada."}`.
-- `me` responde `{"data": UserResource}`. Para un chofer agrega `camion` (`{id, patente, estado_operativo}` o `null`) y `ruta_activa`, que hoy es siempre `null` (BE-11).
+- `me` responde `{"data": UserResource}`, con `aviso_privacidad: {version_vigente, pendiente}`. Para un chofer agrega `camion` (`{id, patente, estado_operativo}` o `null`) y `ruta_activa`, que hoy es siempre `null` (BE-11).
 
 ### 3.2b Seguridad de cuentas y sesiones
 
@@ -156,6 +160,14 @@ Ambiente real desde una base con datos de demostración: `php artisan ecoruta:pr
 | `GET /camiones/{id}` | — | `200 {data: Camion}` |
 | `PUT /camiones/{id}` | Mismos campos opcionales + `estado_operativo` (`disponible`, `en_ruta`, `mantenimiento`, `inactivo`) + `chofer_actual_id` (nullable; un chofer solo puede tener un camión) | `200 {data: Camion}` |
 | `DELETE /camiones/{id}` | Cuerpo opcional `{motivo}` (hoy se ignora, BE-02) | `204`; `409` si el camión está `en_ruta`. Baja lógica: `inactivo` y libera al chofer |
+
+### 3.2c Privacidad (Ley 21.719)
+
+- `GET /auth/aviso-privacidad` (público): `{data: {version, titulo, responsable, contacto, secciones: [{titulo, texto}]}}`. Texto en `config/privacidad.php`; responsable, contacto y proveedores por `PRIVACIDAD_*`. Al cambiar el texto se sube `PRIVACIDAD_VERSION`.
+- `POST /auth/aviso-privacidad/acuse` `{version}`: registra el acuse de la versión vigente (`users.aviso_privacidad_*`) y audita `aviso_privacidad_acusado`. `422` si la versión no es la vigente. Es acuse de recibo del deber de información, no consentimiento.
+- `GET /chofer/mis-datos` (chofer, aunque esté desactivado; 5/min): descarga JSON (`Content-Disposition: attachment`, `Cache-Control: no-store`) con cuenta, perfil, rutas, traza GPS conservada, cargas de combustible, desvíos, solicitudes, notificaciones y su registro de accesos. El RUT no se devuelve porque solo existe como HMAC. Audita `datos_titular_exportados`.
+- `POST /choferes/{chofer}/anonimizar` (administrador, 5/min) `{motivo: solicitud_titular|fin_relacion_laboral|otro, confirmacion: "ANONIMIZAR"}`: irreversible. Exige cuenta desactivada y sin rutas pendientes, planificadas o en curso (`409`); `403` en cuentas demo protegidas. Borra traza GPS, PDF de licencia, notificaciones y solicitudes de borrado/reactivación; vacía los textos libres de desvíos y solicitudes de punto; reemplaza nombre, teléfono, RUT y correo; revoca tokens y passkeys. Conserva rutas, recolecciones y cargas para los KPI. Después, `PUT` y `reactivar` responden `409`. Audita `chofer_anonimizado`.
+- **Auditoría de consultas:** `GET /choferes`, `/choferes/{id}`, `/administradores`, `/gps/flota`, `/rutas/{id}/traza` y `/reportes/{tabla}` registran en `audit_logs` (`choferes_listados`, `chofer_consultado`, `administradores_listados`, `flota_gps_consultada`, `traza_gps_consultada`, `reporte_consultado`) una vez por usuario y recurso cada `AUDITORIA_VENTANA_ACCESO_SEGUNDOS` (600). `GET /choferes/{id}/licencia/archivo` registra cada descarga (`licencia_descargada_admin`). Solo respuestas exitosas; los detalles guardan ids, nunca los datos.
 
 ### 3.4 Choferes — `role:administrador`
 

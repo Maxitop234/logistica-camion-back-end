@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\ErroresDeApi;
+use App\Http\Middleware\AuditarAccesoDatosPersonales;
 use App\Http\Middleware\CabecerasDeSeguridad;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -32,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'demo' => SoloModoDemo::class,
             'real' => SoloModoReal::class,
             'cambio' => ExigeCambioDePassword::class,
+            'auditar' => AuditarAccesoDatosPersonales::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -24,6 +24,9 @@ Marco de referencia: ISO/IEC 27001/27002, OWASP Top 10 / ASVS / MASVS, TLS 1.2+,
 - **Contraseñas:** hash bcrypt (cast `hashed`, `BCRYPT_ROUNDS=12`).
 - **Datos personales:** `choferes.nombre_cifrado` y `telefono_cifrado` con el cast `encrypted`; el RUT se guarda solo como HMAC-SHA256 y se valida con el dígito verificador.
 - **Bajas lógicas:** desactivar un chofer no borra su historial y revoca su acceso de inmediato.
+- **Derechos del titular (Ley 21.719):** el chofer descarga todos sus datos en JSON (`GET /chofer/mis-datos`, acceso y portabilidad); el administrador anonimiza a un chofer desactivado (`POST /choferes/{id}/anonimizar`, supresión) sin perder los KPI. La rectificación la hace el administrador (`PUT /choferes/{id}`).
+- **Deber de información:** aviso de privacidad versionado (`config/privacidad.php`); la app lo muestra antes de operar y guarda el acuse por usuario.
+- **Auditoría de consultas:** las lecturas de fichas de choferes, administradores, traza y flota GPS, reportes y licencias quedan en `audit_logs` (middleware `auditar`), sin los datos consultados.
 - **CI:** Pint, Larastan y Pest en cada push y PR (`.github/workflows/tests.yml`); Dependabot para GitHub Actions.
 
 ## 3. Brechas conocidas ⚠️ (por corregir)
@@ -54,7 +57,7 @@ Marco de referencia: ISO/IEC 27001/27002, OWASP Top 10 / ASVS / MASVS, TLS 1.2+,
 - **Finalidad:** la ubicación y los tiempos sirven para la gestión operativa y los KPI de flota, no para evaluar disciplinariamente a una persona (art. 5° del Código del Trabajo).
 - **Retención:** la traza detallada se conserva `GPS_RETENCION_DIAS` días (90 por defecto) y después se borra: `ecoruta:limpiar-gps` (cron o a mano) y, como Render no tiene tareas programadas, una limpieza liviana (un lote, una vez al día) al finalizar una ruta.
 - **Transparencia:** los choferes reciben información previa sobre qué se recolecta, para qué y por cuánto tiempo (capacitación previa a la puesta en marcha).
-- **Ley 21.719 (vigente desde el 01-12-2026):** documentar la finalidad, la base de licitud, los plazos y las medidas de seguridad; registro de accesos a datos personales (`audit_logs`).
+- **Ley 21.719 (vigente desde el 01-12-2026):** implementados el aviso de privacidad, el acceso/portabilidad, la supresión por anonimización y el registro de consultas (`audit_logs`). Pendiente (organizacional): registro de actividades de tratamiento con la base de licitud, plazos de conservación del resto de los datos, contratos con los encargados (Render, AWS) y procedimiento de notificación de brechas a la Agencia y a los titulares.
 - **Pruebas de seguridad:** solo sobre entornos propios y con autorización de la contraparte (Ley 21.459).
 
 ## 6. Gestión de secretos
@@ -68,7 +71,7 @@ Marco de referencia: ISO/IEC 27001/27002, OWASP Top 10 / ASVS / MASVS, TLS 1.2+,
 
 - [ ] Cada ruta nueva tiene `auth:sanctum` + `active` + `role:` (o el middleware IoT) y una prueba de acceso denegado (401/403).
 - [ ] La validación usa un `FormRequest`; no se usa `$request->all()` en asignaciones masivas.
-- [ ] No hay datos personales en logs, `audit_logs.detalles` ni mensajes de error.
+- [ ] No hay datos personales en logs, `audit_logs.detalles` ni mensajes de error. `AuditLog::registrar` lo verifica (excepción en pruebas; en producción los quita y deja un aviso en el log): usa `AuditLog::huella()` para correos y `con_<campo>` para textos libres.
 - [ ] No hay secretos en el código, en los seeders ni en las pruebas.
 - [ ] Los endpoints de alta frecuencia tienen limitación de peticiones.
 - [ ] `docs/API.md` y este archivo están actualizados si cambió la superficie expuesta.

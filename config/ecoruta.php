@@ -69,6 +69,22 @@ return [
         'retencion_dias' => (int) env('GPS_RETENCION_DIAS', 90),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Auditoría de consultas a datos personales (Ley 21.719)
+    |--------------------------------------------------------------------------
+    |
+    | Las consultas a fichas de choferes, licencias, traza GPS y reportes se
+    | registran en `audit_logs`. Para no inundar la tabla con los refrescos
+    | periódicos del panel, la misma consulta (usuario, acción y recurso) se
+    | registra una sola vez por ventana. 0 registra cada consulta.
+    |
+    */
+
+    'auditoria' => [
+        'ventana_acceso_segundos' => (int) env('AUDITORIA_VENTANA_ACCESO_SEGUNDOS', 600),
+    ],
+
     'desvios' => [
         'umbral_m' => (float) env('DESVIO_UMBRAL_M', 40),
         'longitud_minima_m' => (float) env('DESVIO_LONGITUD_MINIMA_M', 100),

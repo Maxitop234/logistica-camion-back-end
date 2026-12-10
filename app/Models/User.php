@@ -31,10 +31,12 @@ use Laravel\Sanctum\HasApiTokens;
  * @property bool $debe_cambiar_password
  * @property bool $cuenta_protegida
  * @property Carbon|null $password_cambiada_en
+ * @property string|null $aviso_privacidad_version
+ * @property Carbon|null $aviso_privacidad_acusado_en
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password', 'role', 'is_active', 'debe_cambiar_password', 'cuenta_protegida', 'password_cambiada_en'])]
+#[Fillable(['name', 'email', 'password', 'role', 'is_active', 'debe_cambiar_password', 'cuenta_protegida', 'password_cambiada_en', 'aviso_privacidad_version', 'aviso_privacidad_acusado_en'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -62,6 +64,7 @@ class User extends Authenticatable
             'debe_cambiar_password' => 'boolean',
             'cuenta_protegida' => 'boolean',
             'password_cambiada_en' => 'datetime',
+            'aviso_privacidad_acusado_en' => 'datetime',
         ];
     }
 
@@ -74,6 +77,14 @@ class User extends Authenticatable
      * En la demostración las cuentas sembradas no pueden cambiar su contraseña
      * ni activar la verificación en dos pasos.
      */
+    /**
+     * Indica si el usuario aún no acusa recibo de la versión vigente del aviso de privacidad.
+     */
+    public function avisoPrivacidadPendiente(): bool
+    {
+        return $this->aviso_privacidad_version !== (string) config('privacidad.version');
+    }
+
     public function esCuentaDemoProtegida(): bool
     {
         return (bool) config('app.demo_mode') && $this->cuenta_protegida;

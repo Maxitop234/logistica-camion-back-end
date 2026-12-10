@@ -52,7 +52,7 @@ test('contrasena incorrecta devuelve 401 y registra failed_login', function () {
 
     $log = AuditLog::where('accion', 'failed_login')->first();
     expect($log->user_id)->toBe($user->id)
-        ->and($log->detalles['motivo'])->toBe('credenciales_invalidas');
+        ->and($log->detalles['causa'])->toBe('credenciales_invalidas');
 });
 
 test('un email inexistente registra failed_login sin usuario', function () {
@@ -69,7 +69,7 @@ test('un administrador o sysadmin inactivo no puede entrar aunque la contrasena 
     $this->postJson('/api/v1/auth/login', credenciales($admin))->assertForbidden();
 
     expect($admin->tokens()->count())->toBe(0)
-        ->and(AuditLog::where('accion', 'failed_login')->first()->detalles['motivo'])->toBe('usuario_inactivo');
+        ->and(AuditLog::where('accion', 'failed_login')->first()->detalles['causa'])->toBe('usuario_inactivo');
 });
 
 test('un chofer inactivo puede entrar, ver su estado y cerrar sesion, pero no acceder a rutas operativas', function () {

@@ -116,7 +116,7 @@ class NotificacionLicenciaController extends Controller
             AuditLog::registrar('licencia_borrado_rechazado', $request->user(), $request, [
                 'solicitud_id' => $solicitud->id,
                 'chofer_id' => $solicitud->chofer_id,
-                'respuesta_admin' => $respuesta,
+                'con_respuesta_admin' => trim((string) $respuesta) !== '',
             ]);
 
             $mensaje = is_string($respuesta) && $respuesta !== ''

@@ -49,20 +49,20 @@ erDiagram
 ## 4. Tablas implementadas ✅
 
 ### `users`
-`id`, `name` (genérico: `Administrador` o `Chofer`; el nombre real vive cifrado en `administradores.nombre_completo` y `choferes.nombre_cifrado`), `email` (único), `email_verified_at`, `password` (bcrypt), `remember_token`, `role` (`administrador` \| `chofer` \| `sysadmin`, índice, por defecto `chofer`), `is_active` (bool), `debe_cambiar_password` (bool), `cuenta_protegida` (bool; cuentas de DemoSeeder), `password_cambiada_en`, columnas de 2FA de Fortify (`two_factor_*`), timestamps.
+`id`, `name` (genérico: `Administrador` o `Chofer`; el nombre real vive cifrado en `administradores.nombre_completo` y `choferes.nombre_cifrado`), `email` (único), `email_verified_at`, `password` (bcrypt), `remember_token`, `role` (`administrador` \| `chofer` \| `sysadmin`, índice, por defecto `chofer`), `is_active` (bool), `debe_cambiar_password` (bool), `cuenta_protegida` (bool; cuentas de DemoSeeder), `password_cambiada_en`, columnas de 2FA de Fortify (`two_factor_*`), `aviso_privacidad_version` (string 32, nullable) y `aviso_privacidad_acusado_en` (timestampTz) con el último acuse del aviso de privacidad, timestamps.
 
 ### `administradores`
 `id`, `user_id` (único → `users`, cascade), `nombre_completo` (text), `cargo`, `telefono`, timestamps.
 
 ### `choferes`
-`id`, `user_id` (único → `users`, cascade), `nombre_cifrado` (text, `encrypted`), `rut_hash` (único, HMAC-SHA256 del RUT normalizado con `APP_KEY`), `licencia_clase` (nullable: `null` = pendiente; se fija al crear o al verificar), `telefono_cifrado` (`encrypted`), `disponible` (bool), timestamps.
+`id`, `user_id` (único → `users`, cascade), `nombre_cifrado` (text, `encrypted`), `rut_hash` (único, HMAC-SHA256 del RUT normalizado con `APP_KEY`), `licencia_clase` (nullable: `null` = pendiente; se fija al crear o al verificar), `telefono_cifrado` (`encrypted`), `disponible` (bool), `anonimizado_en` (timestampTz, nullable; al anonimizar, `rut_hash` pasa a `anonimizado:<id>` y el correo a `chofer-anonimizado-<id>@anonimizado.invalid`), timestamps.
 > `licencia_clase` queda en `null` hasta que el administrador verifica la licencia y la fija (ver «Licencias»).
 
 ### `camiones`
 `id`, `patente` (único, 10), `marca`, `modelo`, `anio`, `capacidad_kg` (decimal 8,2), `estado_operativo` (`disponible` \| `en_ruta` \| `mantenimiento` \| `inactivo`, índice), `chofer_actual_id` (→ `choferes`, nullOnDelete, único por regla de validación), `ultima_latitud`, `ultima_longitud` (decimal 10,7), `velocidad_actual_kmh` (decimal 5,2), `ultima_actualizacion_gps`, timestamps.
 
 ### `audit_logs`
-`id`, `user_id` (nullable), `accion` (`login`, `logout`, `failed_login`; BE-02 agrega `camion_desactivado`, `chofer_desactivado`, `licencia_verificada`, `ruta_generada`, `ruta_cancelada`, `token_iot_rotado`), `ip_address`, `user_agent`, `detalles` (jsonb, **sin datos personales**), `created_at`. Índice `(user_id, created_at)`. **Inmutable:** un trigger de PostgreSQL (`audit_logs_inmutable`) rechaza `UPDATE` y `DELETE` (solo deja pasar el `ON DELETE SET NULL` de `user_id` al eliminar una cuenta). `TRUNCATE` sigue permitido y lo usa `ecoruta:preparar-produccion`.
+`id`, `user_id` (nullable), `accion` (`login`, `logout`, `failed_login`; BE-02 agrega `camion_desactivado`, `chofer_desactivado`, `licencia_verificada`, `ruta_generada`, `ruta_cancelada`, `token_iot_rotado`), `ip_address`, `user_agent`, `detalles` (jsonb, **sin datos personales**: `AuditLog::registrar` pasa los detalles por `AuditLog::depurarDetalles`, que guarda los correos como `<clave>_huella` (HMAC-SHA256 con `APP_KEY`, comparable con `AuditLog::huella`), los textos libres como `con_<campo>` y descarta nombres de archivo; en pruebas lanza una excepción si llega un dato personal), `created_at`. Índice `(user_id, created_at)`. **Inmutable:** un trigger de PostgreSQL (`audit_logs_inmutable`) rechaza `UPDATE` y `DELETE` (solo deja pasar el `ON DELETE SET NULL` de `user_id` al eliminar una cuenta). `TRUNCATE` sigue permitido y lo usa `ecoruta:preparar-produccion`. Única excepción: la migración `2026_12_10_110000_depurar_datos_personales_de_audit_logs` desactivó el trigger dentro de su transacción para depurar los registros antiguos y dejó constancia en `auditoria_depurada`.
 
 ### Tablas del framework
 `personal_access_tokens` (Sanctum; `name` = `device_name`), `password_reset_tokens`, `sessions`, `cache`, `jobs`, `passkeys` (Fortify, sin uso en la API; evaluar en BE-02).

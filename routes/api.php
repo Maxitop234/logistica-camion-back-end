@@ -3,10 +3,12 @@
 use App\Http\Controllers\Api\V1\AccionMasivaPuntosController;
 use App\Http\Controllers\Api\V1\AdministradorController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\AvisoPrivacidadController;
 use App\Http\Controllers\Api\V1\CamionController;
 use App\Http\Controllers\Api\V1\CargaCombustibleController;
 use App\Http\Controllers\Api\V1\ChoferController;
 use App\Http\Controllers\Api\V1\CuentaController;
+use App\Http\Controllers\Api\V1\DatosDelTitularController;
 use App\Http\Controllers\Api\V1\DesvioController;
 use App\Http\Controllers\Api\V1\DispositivoController;
 use App\Http\Controllers\Api\V1\ExportacionController;
@@ -43,6 +45,7 @@ Route::pattern('tablaReporte', implode('|', array_keys(CatalogoDeConjuntos::TABL
 Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
         Route::get('opciones', [AuthController::class, 'opciones']);
+        Route::get('aviso-privacidad', [AvisoPrivacidadController::class, 'mostrar']);
         Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
         Route::post('dos-pasos/desafio', [AuthController::class, 'desafioDosPasos']);
 
@@ -55,6 +58,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['auth:sanctum', 'active:permitir_chofer_inactivo'])->group(function () {
             Route::post('logout', [AuthController::class, 'logout']);
             Route::get('me', [AuthController::class, 'me']);
+            Route::post('aviso-privacidad/acuse', [AvisoPrivacidadController::class, 'acusar']);
             Route::post('password', [CuentaController::class, 'cambiarPassword'])->middleware('throttle:cuenta-sensible');
         });
 
@@ -88,6 +92,7 @@ Route::prefix('v1')->group(function () {
         Route::get('estado-cuenta', [ReactivacionChoferController::class, 'estadoCuenta']);
         Route::post('solicitud-reactivacion', [ReactivacionChoferController::class, 'solicitar']);
         Route::get('notificaciones', [NotificacionChoferController::class, 'index']);
+        Route::get('mis-datos', [DatosDelTitularController::class, 'misDatos'])->middleware('throttle:cuenta-sensible');
         Route::post('notificaciones/leer-todas', [NotificacionChoferController::class, 'marcarTodasLeidas']);
         Route::post('notificaciones/{notificacion}/leer', [NotificacionChoferController::class, 'marcarLeida']);
     });
@@ -119,14 +124,17 @@ Route::prefix('v1')->group(function () {
         Route::get('camiones/{camion}/cargas-combustible', [CargaCombustibleController::class, 'porCamion']);
         Route::patch('camiones/masivo', [CamionController::class, 'actualizarEnMasa']);
         Route::apiResource('camiones', CamionController::class)->parameters(['camiones' => 'camion']);
-        Route::apiResource('choferes', ChoferController::class)->parameters(['choferes' => 'chofer']);
+        Route::get('choferes', [ChoferController::class, 'index'])->middleware('auditar:choferes_listados');
+        Route::get('choferes/{chofer}', [ChoferController::class, 'show'])->middleware('auditar:chofer_consultado');
+        Route::apiResource('choferes', ChoferController::class)->parameters(['choferes' => 'chofer'])->except(['index', 'show']);
+        Route::post('choferes/{chofer}/anonimizar', [ChoferController::class, 'anonimizar'])->middleware('throttle:cuenta-sensible');
         Route::post('choferes/{chofer}/reactivar', [ChoferController::class, 'reactivar']);
         Route::post('choferes/{chofer}/restablecer-password', [ChoferController::class, 'restablecerPassword'])
             ->middleware('throttle:cuenta-sensible');
 
         // Gestión de administradores: solo en el ambiente real.
         Route::middleware('real')->prefix('administradores')->group(function () {
-            Route::get('/', [AdministradorController::class, 'index']);
+            Route::get('/', [AdministradorController::class, 'index'])->middleware('auditar:administradores_listados');
             Route::middleware('throttle:cuenta-sensible')->group(function () {
                 Route::post('/', [AdministradorController::class, 'store']);
                 Route::post('{administrador}/restablecer-password', [AdministradorController::class, 'restablecerPassword']);
@@ -163,8 +171,8 @@ Route::prefix('v1')->group(function () {
         Route::post('rutas/multiples/previsualizar', [RutasMultiplesController::class, 'previsualizar']);
         Route::post('rutas/multiples', [RutasMultiplesController::class, 'store']);
         Route::post('rutas/{ruta}/cancelar', [RutaController::class, 'cancelar']);
-        Route::get('rutas/{ruta}/traza', [GpsController::class, 'traza']);
-        Route::get('gps/flota', [GpsController::class, 'flota']);
+        Route::get('rutas/{ruta}/traza', [GpsController::class, 'traza'])->middleware('auditar:traza_gps_consultada');
+        Route::get('gps/flota', [GpsController::class, 'flota'])->middleware('auditar:flota_gps_consultada');
         Route::get('rutas/{ruta}/desvios', [DesvioController::class, 'porRuta']);
         Route::get('desvios/calles-problematicas', [DesvioController::class, 'callesProblematicas']);
 
@@ -188,10 +196,10 @@ Route::prefix('v1')->group(function () {
         // Sección Reportes: las tablas de la exportación con filtros y paginación.
         Route::middleware('throttle:60,1')->group(function () {
             Route::get('reportes', [ReporteController::class, 'index']);
-            Route::get('reportes/{tablaReporte}', [ReporteController::class, 'show']);
+            Route::get('reportes/{tablaReporte}', [ReporteController::class, 'show'])->middleware('auditar:reporte_consultado');
         });
 
-        Route::get('choferes/{chofer}/licencia/archivo', [LicenciaChoferController::class, 'archivoPorAdmin']);
+        Route::get('choferes/{chofer}/licencia/archivo', [LicenciaChoferController::class, 'archivoPorAdmin'])->middleware('auditar:licencia_descargada_admin,0');
         Route::post('choferes/{chofer}/licencia/verificar', [LicenciaChoferController::class, 'verificar']);
         Route::post('choferes/{chofer}/licencia/desverificar', [LicenciaChoferController::class, 'desverificar']);
         Route::post('choferes/{chofer}/licencia/rechazar', [LicenciaChoferController::class, 'rechazar']);

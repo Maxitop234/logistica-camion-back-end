@@ -90,7 +90,6 @@ class LicenciaChoferController extends Controller
 
             AuditLog::registrar('licencia_subida', $request->user(), $request, [
                 'chofer_id' => $chofer->id,
-                'archivo_nombre' => $nombreSeguro,
                 'tamano_bytes' => $tamano,
                 'sha256' => $sha256,
             ]);
@@ -153,7 +152,7 @@ class LicenciaChoferController extends Controller
             AuditLog::registrar('licencia_borrado_solicitado', $request->user(), $request, [
                 'chofer_id' => $chofer->id,
                 'solicitud_id' => $nueva->id,
-                'motivo' => $motivo,
+                'con_motivo' => trim((string) $motivo) !== '',
             ]);
 
             return $nueva;
@@ -282,7 +281,6 @@ class LicenciaChoferController extends Controller
 
             AuditLog::registrar('licencia_desverificada', $request->user(), $request, [
                 'chofer_id' => $chofer->id,
-                'archivo_nombre' => $chofer->licencia_archivo_nombre,
                 'sha256' => $chofer->licencia_archivo_sha256,
             ]);
 
@@ -321,10 +319,9 @@ class LicenciaChoferController extends Controller
 
         $motivo = (string) $request->validated('motivo');
         $rutaAnterior = $chofer->licencia_archivo_path;
-        $nombreAnterior = $chofer->licencia_archivo_nombre;
         $shaAnterior = $chofer->licencia_archivo_sha256;
 
-        DB::transaction(function () use ($chofer, $motivo, $nombreAnterior, $shaAnterior, $request): void {
+        DB::transaction(function () use ($chofer, $motivo, $shaAnterior, $request): void {
             $chofer->update([
                 'licencia_estado' => Chofer::LICENCIA_RECHAZADA,
                 'licencia_archivo_path' => null,
@@ -349,8 +346,7 @@ class LicenciaChoferController extends Controller
 
             AuditLog::registrar('licencia_rechazada', $request->user(), $request, [
                 'chofer_id' => $chofer->id,
-                'motivo' => $motivo,
-                'archivo_nombre_anterior' => $nombreAnterior,
+                'con_motivo' => trim((string) $motivo) !== '',
                 'sha256_anterior' => $shaAnterior,
             ]);
 

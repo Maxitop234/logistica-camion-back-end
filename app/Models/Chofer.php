@@ -36,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $desactivado_por_user_id
  * @property int $ciclo_desactivacion
  * @property array<string, mixed>|null $avatar_config
+ * @property Carbon|null $anonimizado_en
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -63,6 +64,7 @@ use Illuminate\Support\Carbon;
     'desactivado_por_user_id',
     'ciclo_desactivacion',
     'avatar_config',
+    'anonimizado_en',
 ])]
 class Chofer extends Model
 {
@@ -150,6 +152,11 @@ class Chofer extends Model
         return $this->hasOne(LicenciaArchivo::class);
     }
 
+    public function estaAnonimizado(): bool
+    {
+        return $this->anonimizado_en !== null;
+    }
+
     public function tieneArchivoLicencia(): bool
     {
         return is_string($this->licencia_archivo_path) && $this->licencia_archivo_path !== '';
@@ -207,6 +214,7 @@ class Chofer extends Model
             'desactivado_en' => 'datetime',
             'ciclo_desactivacion' => 'integer',
             'avatar_config' => 'array',
+            'anonimizado_en' => 'datetime',
         ];
     }
 

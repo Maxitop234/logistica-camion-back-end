@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Chofer\AnonimizarChoferRequest;
 use App\Http\Requests\Chofer\DestroyChoferRequest;
 use App\Http\Requests\Chofer\StoreChoferRequest;
 use App\Http\Requests\Chofer\UpdateAvatarChoferRequest;
@@ -15,6 +16,7 @@ use App\Models\Ruta;
 use App\Models\SolicitudReactivacionChofer;
 use App\Models\User;
 use App\Services\Cuentas\GestorDeCuentas;
+use App\Services\Privacidad\AnonimizadorDeChofer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -24,6 +26,8 @@ use Illuminate\Support\Facades\DB;
 class ChoferController extends Controller
 {
     public function __construct(private readonly GestorDeCuentas $cuentas) {}
+
+    private const MENSAJE_ANONIMIZADO = 'Los datos de este chofer fueron anonimizados y ya no se pueden modificar.';
 
     /**
      * @var array<int, string>
@@ -81,6 +85,10 @@ class ChoferController extends Controller
 
     public function update(UpdateChoferRequest $request, Chofer $chofer): ChoferResource|JsonResponse
     {
+        if ($chofer->estaAnonimizado()) {
+            return response()->json(['message' => self::MENSAJE_ANONIMIZADO], 409);
+        }
+
         $nuevoEmail = $request->validated('email');
         if ($nuevoEmail !== null && $chofer->user->esCuentaDemoProtegida() && $nuevoEmail !== $chofer->user->email) {
             return response()->json(['message' => GestorDeCuentas::MENSAJE_DEMO], 403);
@@ -106,8 +114,8 @@ class ChoferController extends Controller
             $this->cuentas->revocarTokens($chofer->user);
             AuditLog::registrar('chofer_email_cambiado', $request->user(), $request, [
                 'chofer_id' => $chofer->id,
-                'email_anterior' => $anterior,
-                'email_nuevo' => $nuevoEmail,
+                'email_anterior_huella' => AuditLog::huella($anterior),
+                'email_nuevo_huella' => AuditLog::huella($nuevoEmail),
                 'sesiones_revocadas' => true,
             ]);
         }
@@ -163,7 +171,7 @@ class ChoferController extends Controller
 
             AuditLog::registrar('chofer_desactivado', $request->user(), $request, [
                 'chofer_id' => $chofer->id,
-                'motivo' => $motivo,
+                'con_motivo' => true,
                 'ciclo_desactivacion' => $nuevoCiclo,
             ]);
         });
@@ -172,11 +180,42 @@ class ChoferController extends Controller
     }
 
     /**
+     * Suprime los datos personales de un chofer desactivado (Ley 21.719).
+     * Irreversible: exige motivo codificado y la palabra ANONIMIZAR.
+     */
+    public function anonimizar(AnonimizarChoferRequest $request, Chofer $chofer, AnonimizadorDeChofer $anonimizador): ChoferResource|JsonResponse
+    {
+        if ($chofer->estaAnonimizado()) {
+            return response()->json(['message' => self::MENSAJE_ANONIMIZADO], 409);
+        }
+
+        if ($chofer->user->esCuentaDemoProtegida()) {
+            return response()->json(['message' => GestorDeCuentas::MENSAJE_DEMO], 403);
+        }
+
+        if ($chofer->user->is_active) {
+            return response()->json(['message' => 'Desactiva la cuenta del chofer antes de anonimizarla.'], 409);
+        }
+
+        if ($chofer->rutas()->whereIn('estado', Ruta::ESTADOS_ACTIVOS)->exists()) {
+            return response()->json(['message' => 'No se puede anonimizar: el chofer tiene una ruta pendiente o en curso.'], 409);
+        }
+
+        $anonimizador->anonimizar($chofer, $request->user(), $request->validated('motivo'), $request);
+
+        return new ChoferResource($chofer->fresh()->load(self::RELACIONES));
+    }
+
+    /**
      * Reactiva manualmente la cuenta del chofer en cualquier momento, limpia el
      * estado de desactivación/solicitudes pendientes del ciclo actual y audita.
      */
     public function reactivar(Request $request, Chofer $chofer): ChoferResource|JsonResponse
     {
+        if ($chofer->estaAnonimizado()) {
+            return response()->json(['message' => self::MENSAJE_ANONIMIZADO], 409);
+        }
+
         if ($chofer->user->is_active) {
             return response()->json(['message' => 'La cuenta del chofer ya está activa.'], 422);
         }
