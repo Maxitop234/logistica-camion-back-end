@@ -31,5 +31,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Las pruebas simulan este host; no deben depender de la URL de OSRM del .env -->
+        <env name="OSRM_BASE_URL" value="https://router.project-osrm.org"/>
     </php>
 </phpunit>
